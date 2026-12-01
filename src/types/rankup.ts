@@ -1,0 +1,101 @@
+export type ScreenId = 'targets' | 'squad' | 'rank' | 'comms' | 'log';
+
+export type RarityTier = 'Common' | 'Rare' | 'Epic' | 'Legendary';
+
+export type TargetStatus =
+  | 'target_spotted'
+  | 'locked_in'
+  | 'dodged'
+  | 'match_played'
+  | 'ping_sent'
+  | 'gone_dark'
+  | 'clutch_round'
+  | 'round_lost'
+  | 'match_won';
+
+export type AgentId =
+  | 'scout'
+  | 'sentinel'
+  | 'support'
+  | 'checker'
+  | 'anchor'
+  | 'entry'
+  | 'intel'
+  | 'squad_leader';
+
+export interface SquadAgent {
+  id: AgentId;
+  name: string;
+  role: string;
+  liveInV1: boolean;
+  summary: string;
+  model: string;
+}
+
+export interface TargetItem {
+  id: string;
+  code: string;
+  company: string;
+  role: string;
+  location: string;
+  source: string;
+  matchRating: number;
+  status: TargetStatus;
+  spottedAt: string;
+  updatedAt: string;
+  sentinelSummary: string;
+  signals: string[];
+  daysSinceLastActivity: number;
+  pingsSent: number;
+  anchorHold?: boolean;
+}
+
+export interface MatchLogEntry {
+  id: string;
+  time: string;
+  agentId: AgentId;
+  agentName: string;
+  model: string;
+  costUsd: number;
+  result: string;
+  reason: string;
+  targetCode?: string;
+}
+
+export interface RankTier {
+  tier: number;
+  name: string;
+  minXp: number;
+}
+
+export interface SeasonZeroImport {
+  recordsImported: number;
+  xpAwarded: number;
+  importedOn: string;
+  countedOnce: true;
+}
+
+export interface PlayerProgress {
+  season: number;
+  xp: number;
+  weeklyMatchesPlayed: number;
+  weeklyQuestTarget: number;
+  streakWeeks: number;
+  armorShards: number;
+  rejectionArmorBadges: number;
+  seasonZero: SeasonZeroImport;
+  clutchRoundsLogged: number;
+  pingsLogged: number;
+  seasonComplete: boolean;
+}
+
+export interface CommsItem {
+  id: string;
+  kind: 'decision' | 'gone_dark' | 'anchor_halt';
+  urgent: boolean;
+  label: string;
+  targetId: string;
+  targetCode: string;
+  title: string;
+  detail: string;
+}
