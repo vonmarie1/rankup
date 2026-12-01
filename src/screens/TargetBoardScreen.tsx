@@ -8,7 +8,7 @@ import {
   IconTarget,
 } from '../components/Icons';
 import type { RarityTier, TargetItem } from '../types/rankup';
-import { getRarity, getStatusLabel } from '../utils/gameLogic';
+import { MAX_SPOTTED_SLOTS, getRarity, getStatusLabel } from '../utils/gameLogic';
 
 type BoardTab = 'spotted' | 'active' | 'closed';
 type RarityFilter = 'All' | RarityTier;
@@ -16,6 +16,7 @@ type RarityFilter = 'All' | RarityTier;
 interface TargetBoardScreenProps {
   targets: TargetItem[];
   canRunMockScout: boolean;
+  slotsFull: boolean;
   onRunMockScout: () => void;
   onLockIn: (id: string) => void;
   onDodge: (id: string) => void;
@@ -28,17 +29,18 @@ interface TargetBoardScreenProps {
   onLogMatchWon: (id: string) => void;
 }
 
-const RARITY_FILTERS: Array<{ value: RarityFilter; label: string }> = [
-  { value: 'All', label: 'All rarities' },
-  { value: 'Legendary', label: 'Legendary 90+' },
-  { value: 'Epic', label: 'Epic 80-89' },
-  { value: 'Rare', label: 'Rare 70-79' },
-  { value: 'Common', label: 'Common <70' },
+const RARITIES: Array<{ value: RarityFilter; label: string }> = [
+  { value: 'All', label: 'All' },
+  { value: 'Legendary', label: '90+ Legendary' },
+  { value: 'Epic', label: '80-89 Epic' },
+  { value: 'Rare', label: '70-79 Rare' },
+  { value: 'Common', label: '<70 Common' },
 ];
 
 export function TargetBoardScreen({
   targets,
   canRunMockScout,
+  slotsFull,
   onRunMockScout,
   onLockIn,
   onDodge,
@@ -52,202 +54,177 @@ export function TargetBoardScreen({
 }: TargetBoardScreenProps) {
   const [tab, setTab] = useState<BoardTab>('spotted');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('All');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const spottedTargets = targets.filter((t) => t.status === 'target_spotted');
-  const activeTargets = targets.filter((t) =>
+  const spotted = targets.filter((t) => t.status === 'target_spotted');
+  const active = targets.filter((t) =>
     ['locked_in', 'match_played', 'ping_sent', 'gone_dark', 'clutch_round'].includes(t.status),
   );
-  const closedTargets = targets.filter((t) =>
+  const closed = targets.filter((t) =>
     ['dodged', 'round_lost', 'match_won'].includes(t.status),
   );
 
-  const clutchCount = targets.filter((t) => t.status === 'clutch_round').length;
-  const avgRating =
-    targets.length > 0
-      ? Math.round(targets.reduce((sum, t) => sum + t.matchRating, 0) / targets.length)
-      : 0;
-
-  const listByTab =
-    tab === 'spotted' ? spottedTargets : tab === 'active' ? activeTargets : closedTargets;
-
-  const visibleTargets = listByTab.filter((t) =>
+  const sourceList = tab === 'spotted' ? spotted : tab === 'active' ? active : closed;
+  const visible = sourceList.filter((t) =>
     rarityFilter === 'All' ? true : getRarity(t.matchRating) === rarityFilter,
   );
 
   return (
     <section>
-      <header className="screen-header">
-        <div>
-          <div className="screen-kicker">PIPELINE // TARGET BOARD</div>
-          <h1 className="screen-title">Target Board</h1>
-          <p className="screen-subtitle">
-            Review Target spotted entries, choose Lock in or Dodge, and log manual match results.
-          </p>
-        </div>
-        <div className="screen-actions">
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={onRunMockScout}
-            disabled={!canRunMockScout}
-          >
-            <IconTarget size={15} />
-            {canRunMockScout ? 'Mock Scout Run' : 'Mock Queue Empty'}
-          </button>
-        </div>
-      </header>
-
-      <div className="kpi-strip tabular">
-        <div className="kpi-box">
-          <div className="kpi-label">Target spotted</div>
-          <div className="kpi-number kpi-number--accent">{spottedTargets.length}</div>
-          <div className="kpi-meta">Awaiting Lock in / Dodge</div>
-        </div>
-        <div className="kpi-box">
-          <div className="kpi-label">Active matches</div>
-          <div className="kpi-number">{activeTargets.length}</div>
-          <div className="kpi-meta">Locked in, played, or quiet</div>
-        </div>
-        <div className="kpi-box">
-          <div className="kpi-label">Clutch round</div>
-          <div className="kpi-number">{clutchCount}</div>
-          <div className="kpi-meta">Active interviews (+50 XP)</div>
-        </div>
-        <div className="kpi-box">
-          <div className="kpi-label">Avg match rating</div>
-          <div className="kpi-number">{avgRating}</div>
-          <div className="kpi-meta">Across {targets.length} board entries</div>
-        </div>
-      </div>
-
-      <div className="toolbar">
-        <div className="tab-group" role="tablist" aria-label="Target board views">
+      <div className="view-bar">
+        <div className="view-tabs" role="tablist" aria-label="Target board tabs">
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'spotted'}
-            className={`tab-btn ${tab === 'spotted' ? 'tab-btn--active' : ''}`}
+            className={`view-tab ${tab === 'spotted' ? 'view-tab--active' : ''}`}
             onClick={() => setTab('spotted')}
           >
-            Target spotted ({spottedTargets.length})
+            Target spotted ({spotted.length}/{MAX_SPOTTED_SLOTS})
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'active'}
-            className={`tab-btn ${tab === 'active' ? 'tab-btn--active' : ''}`}
+            className={`view-tab ${tab === 'active' ? 'view-tab--active' : ''}`}
             onClick={() => setTab('active')}
           >
-            Active matches ({activeTargets.length})
+            Active ({active.length})
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'closed'}
-            className={`tab-btn ${tab === 'closed' ? 'tab-btn--active' : ''}`}
+            className={`view-tab ${tab === 'closed' ? 'view-tab--active' : ''}`}
             onClick={() => setTab('closed')}
           >
-            Closed ({closedTargets.length})
+            Closed ({closed.length})
           </button>
         </div>
 
-        <div className="filter-group" aria-label="Rarity filter">
-          {RARITY_FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              className={`filter-btn ${rarityFilter === f.value ? 'filter-btn--active' : ''}`}
-              onClick={() => setRarityFilter(f.value)}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="view-controls">
+          <div className="slot-meter" title="Max 10 Target spotted slots at once">
+            <div className="slot-pips" aria-hidden="true">
+              {Array.from({ length: MAX_SPOTTED_SLOTS }).map((_, idx) => (
+                <span
+                  key={idx}
+                  className={`slot-pip ${
+                    idx < spotted.length
+                      ? slotsFull
+                        ? 'slot-pip--full'
+                        : 'slot-pip--used'
+                      : ''
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="mono muted tabular">
+              {spotted.length}/{MAX_SPOTTED_SLOTS}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn--accent btn--sm"
+            onClick={onRunMockScout}
+            disabled={!canRunMockScout || slotsFull}
+          >
+            <IconTarget size={14} />
+            {slotsFull ? 'Board Full (10/10)' : canRunMockScout ? 'Scout Run' : 'No New Jobs'}
+          </button>
         </div>
       </div>
 
-      {visibleTargets.length === 0 ? (
-        <div className="empty-box">
-          No entries match this tab and rarity filter. Switch tabs or clear the rarity filter.
-        </div>
+      <div className="filter-bar" aria-label="Filter by rarity">
+        {RARITIES.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            className={`filter-chip ${rarityFilter === item.value ? 'filter-chip--active' : ''}`}
+            onClick={() => setRarityFilter(item.value)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {visible.length === 0 ? (
+        <div className="empty-state">No targets in this view.</div>
       ) : (
-        <div className="target-grid">
-          {visibleTargets.map((target) => {
+        <div className="row-list">
+          {visible.map((target) => {
             const rarity = getRarity(target.matchRating);
-            const rarityKey = rarity.toLowerCase();
             const isLegendary = rarity === 'Legendary';
             const isEpic = rarity === 'Epic';
+            const isExpanded = expandedId === target.id;
 
             return (
               <article
                 key={target.id}
-                className={`target-card ${
-                  isLegendary ? 'target-card--legendary' : isEpic ? 'target-card--epic' : ''
+                className={`target-row ${
+                  isLegendary ? 'target-row--legendary' : isEpic ? 'target-row--epic' : ''
                 }`}
               >
-                <div className="target-card-top">
-                  <div>
-                    <div className="target-company">
-                      {target.code} // {target.company}
-                    </div>
-                    <h2 className="target-role">{target.role}</h2>
-                    <div className="target-meta-line">
-                      <span>{target.location}</span>
-                      <span>Source: {target.source}</span>
-                      <span>Updated: {target.updatedAt}</span>
-                    </div>
-                  </div>
-                  <div className={`rating-box tabular ${isLegendary ? 'rating-box--legendary' : ''}`}>
-                    <div className={`rating-num ${isLegendary ? 'rating-num--legendary' : ''}`}>
+                <div className="target-row-main">
+                  <div className="rating-col tabular" title="Match rating">
+                    <div className={`rating-big ${isLegendary ? 'rating-big--legendary' : ''}`}>
                       {target.matchRating}
                     </div>
-                    <div className="rating-caption">Match rating</div>
+                    <div
+                      className={`rating-rarity ${
+                        isLegendary
+                          ? 'rating-rarity--legendary'
+                          : isEpic
+                            ? 'rating-rarity--epic'
+                            : ''
+                      }`}
+                    >
+                      {rarity}
+                    </div>
                   </div>
-                </div>
 
-                <div className="target-card-body">
-                  <div className="action-row" style={{ marginBottom: 10 }}>
-                    <span className={`tag tag--rarity-${rarityKey}`}>{rarity}</span>
-                    <span className="tag">{getStatusLabel(target.status)}</span>
-                    {target.anchorHold && (
-                      <span className="tag tag--live">
-                        <IconHalt size={12} />
-                        Anchor halt
+                  <button
+                    type="button"
+                    className="target-info-btn"
+                    onClick={() => setExpandedId(isExpanded ? null : target.id)}
+                    aria-expanded={isExpanded}
+                  >
+                    <div className="target-headline">
+                      <span className="target-company-name">{target.company}</span>
+                      <span className="target-role-name">{target.role}</span>
+                    </div>
+                    <div className="target-sub">
+                      <span>{target.code}</span>
+                      <span>{target.location}</span>
+                      <span
+                        className={`status-word ${
+                          target.anchorHold || target.status === 'clutch_round'
+                            ? 'status-word--accent'
+                            : ''
+                        }`}
+                      >
+                        {target.anchorHold ? 'Anchor halt' : getStatusLabel(target.status)}
                       </span>
-                    )}
-                    {target.pingsSent > 0 && (
-                      <span className="tag">Pings: {target.pingsSent}</span>
-                    )}
-                  </div>
-                  <p className="target-note">{target.sentinelSummary}</p>
-                  <div className="signal-list">
-                    {target.signals.map((sig) => (
-                      <span key={sig} className="signal-chip">
-                        {sig}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+                    </div>
+                  </button>
 
-                <div className="target-card-footer">
-                  <span className="mono muted">Spotted {target.spottedAt}</span>
-
-                  <div className="action-row">
+                  <div className="row-actions">
                     {target.status === 'target_spotted' && (
                       <>
                         <button
                           type="button"
-                          className="btn btn--ghost btn--sm"
+                          className="btn btn--quiet btn--sm"
                           onClick={() => onDodge(target.id)}
                         >
-                          <IconClose size={13} />
+                          <IconClose size={12} />
                           Dodge
                         </button>
                         <button
                           type="button"
-                          className="btn btn--primary btn--sm"
+                          className="btn btn--accent btn--sm"
                           onClick={() => onLockIn(target.id)}
                         >
-                          <IconCheck size={13} />
+                          <IconCheck size={12} />
                           Lock in
                         </button>
                       </>
@@ -256,32 +233,23 @@ export function TargetBoardScreen({
                     {target.status === 'locked_in' && target.anchorHold && (
                       <button
                         type="button"
-                        className="btn btn--primary btn--sm"
+                        className="btn btn--accent btn--sm"
                         onClick={() => onClearAnchorHalt(target.id)}
                       >
-                        <IconHalt size={13} />
-                        Release Anchor halt
+                        <IconHalt size={12} />
+                        Release halt
                       </button>
                     )}
 
                     {target.status === 'locked_in' && !target.anchorHold && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          onClick={() => onDodge(target.id)}
-                        >
-                          Dodge
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--primary btn--sm"
-                          onClick={() => onLogMatchPlayed(target.id)}
-                        >
-                          <IconCheck size={13} />
-                          Match played (+10 XP)
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        className="btn btn--accent btn--sm"
+                        onClick={() => onLogMatchPlayed(target.id)}
+                      >
+                        <IconCheck size={12} />
+                        Match played +10
+                      </button>
                     )}
 
                     {(target.status === 'match_played' ||
@@ -293,13 +261,13 @@ export function TargetBoardScreen({
                           className="btn btn--sm"
                           onClick={() => onLogPingSent(target.id)}
                         >
-                          <IconPing size={13} />
-                          Ping sent (+5 XP)
+                          <IconPing size={12} />
+                          Ping +5
                         </button>
                         {target.status !== 'gone_dark' && (
                           <button
                             type="button"
-                            className="btn btn--ghost btn--sm"
+                            className="btn btn--quiet btn--sm"
                             onClick={() => onMarkGoneDark(target.id)}
                           >
                             Gone dark
@@ -307,18 +275,18 @@ export function TargetBoardScreen({
                         )}
                         <button
                           type="button"
-                          className="btn btn--primary btn--sm"
+                          className="btn btn--accent btn--sm"
                           onClick={() => onLogClutchRound(target.id)}
                         >
-                          Clutch round (+50 XP)
+                          Clutch +50
                         </button>
                         <button
                           type="button"
-                          className="btn btn--ghost btn--sm"
+                          className="btn btn--quiet btn--sm"
                           onClick={() => onLogRoundLost(target.id)}
                         >
-                          <IconShield size={13} />
-                          Round lost (+5 XP)
+                          <IconShield size={12} />
+                          Lost +5
                         </button>
                       </>
                     )}
@@ -327,30 +295,29 @@ export function TargetBoardScreen({
                       <>
                         <button
                           type="button"
-                          className="btn btn--ghost btn--sm"
+                          className="btn btn--quiet btn--sm"
                           onClick={() => onLogRoundLost(target.id)}
                         >
-                          <IconShield size={13} />
-                          Round lost (+5 XP)
+                          Round lost
                         </button>
                         <button
                           type="button"
-                          className="btn btn--primary btn--sm"
+                          className="btn btn--accent btn--sm"
                           onClick={() => onLogMatchWon(target.id)}
                         >
-                          <IconCheck size={13} />
-                          Match won, season complete
+                          Match won
                         </button>
                       </>
                     )}
-
-                    {(target.status === 'dodged' ||
-                      target.status === 'round_lost' ||
-                      target.status === 'match_won') && (
-                      <span className="mono muted">Outcome recorded</span>
-                    )}
                   </div>
                 </div>
+
+                {isExpanded && (
+                  <div className="target-drawer">
+                    <span className="mono muted">SENTINEL // </span>
+                    {target.sentinelSummary}
+                  </div>
+                )}
               </article>
             );
           })}

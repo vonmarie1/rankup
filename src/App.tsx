@@ -1,16 +1,9 @@
 import { useMemo, useState } from 'react';
-import {
-  IconClose,
-  IconComms,
-  IconLog,
-  IconRank,
-  IconRankupMark,
-  IconShield,
-  IconSquad,
-  IconTarget,
-} from './components/Icons';
+import { IconRankupMark } from './components/Icons';
+import { SquadStage } from './components/SquadStage';
 import {
   EXTRA_MOCK_SPOTTED_TARGETS,
+  INITIAL_CALLOUTS,
   INITIAL_MATCH_LOG,
   INITIAL_PROGRESS,
   INITIAL_TARGETS,
@@ -20,8 +13,18 @@ import { MatchLogScreen } from './screens/MatchLogScreen';
 import { RankScreen } from './screens/RankScreen';
 import { SquadScreen } from './screens/SquadScreen';
 import { TargetBoardScreen } from './screens/TargetBoardScreen';
-import type { CommsItem, MatchLogEntry, PlayerProgress, ScreenId, TargetItem } from './types/rankup';
+import type {
+  CommsItem,
+  MatchLogEntry,
+  PlayerProgress,
+  ScreenId,
+  SquadCallout,
+  StageActionKind,
+  StageState,
+  TargetItem,
+} from './types/rankup';
 import {
+  MAX_SPOTTED_SLOTS,
   SHARDS_PER_ARMOR_BADGE,
   XP_REWARDS,
   formatTimeStamp,
@@ -36,58 +39,65 @@ export function App() {
   const [logs, setLogs] = useState<MatchLogEntry[]>(INITIAL_MATCH_LOG);
   const [progress, setProgress] = useState<PlayerProgress>(INITIAL_PROGRESS);
   const [mockScoutIndex, setMockScoutIndex] = useState(0);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [callouts, setCallouts] = useState<SquadCallout[]>(INITIAL_CALLOUTS);
+  const [stage, setStage] = useState<StageState>({
+    seq: 0,
+    kind: 'idle',
+    headline: 'STANDBY // SCOUT + SENTINEL ONLINE',
+  });
 
   const level = getLevelFromXp(progress.xp);
   const rankInfo = getRankInfo(progress.xp);
-  const currentShardsInSet = progress.armorShards % SHARDS_PER_ARMOR_BADGE;
+  const shardsInSet = progress.armorShards % SHARDS_PER_ARMOR_BADGE;
   const spottedCount = targets.filter((t) => t.status === 'target_spotted').length;
+  const slotsFull = spottedCount >= MAX_SPOTTED_SLOTS;
+  const canRunMockScout = mockScoutIndex < EXTRA_MOCK_SPOTTED_TARGETS.length;
 
   const commsItems = useMemo<CommsItem[]>(() => {
     const items: CommsItem[] = [];
 
-    for (const target of targets) {
-      if (target.status === 'locked_in' && target.anchorHold) {
+    for (const t of targets) {
+      if (t.status === 'locked_in' && t.anchorHold) {
         items.push({
-          id: `comms-halt-${target.id}`,
+          id: `c-halt-${t.id}`,
           kind: 'anchor_halt',
           urgent: true,
           label: 'Anchor halt',
-          targetId: target.id,
-          targetCode: target.code,
-          title: `${target.company} // ${target.role}`,
-          detail: 'Held for final check before Match played. Release Anchor halt when ready.',
+          targetId: t.id,
+          targetCode: t.code,
+          title: `${t.company} · ${t.role}`,
+          detail: 'Final check hold. Release Anchor halt before logging Match played.',
         });
       }
     }
 
-    for (const target of targets) {
-      if (target.status === 'gone_dark') {
+    for (const t of targets) {
+      if (t.status === 'gone_dark') {
         items.push({
-          id: `comms-dark-${target.id}`,
+          id: `c-dark-${t.id}`,
           kind: 'gone_dark',
           urgent: true,
           label: 'Gone dark',
-          targetId: target.id,
-          targetCode: target.code,
-          title: `${target.company} // ${target.role}`,
-          detail: `${target.daysSinceLastActivity} days with no reply. Send a follow-up (Ping sent +5 XP) or close as Round lost.`,
+          targetId: t.id,
+          targetCode: t.code,
+          title: `${t.company} · ${t.role}`,
+          detail: `${t.daysSinceLastActivity}d silent. Send Ping sent (+5 XP) or close as Round lost.`,
         });
       }
     }
 
-    for (const target of targets) {
-      if (target.status === 'target_spotted' && target.matchRating >= 70) {
-        const rarity = getRarity(target.matchRating);
+    for (const t of targets) {
+      if (t.status === 'target_spotted' && t.matchRating >= 70) {
+        const rarity = getRarity(t.matchRating);
         items.push({
-          id: `comms-decision-${target.id}`,
+          id: `c-dec-${t.id}`,
           kind: 'decision',
-          urgent: target.matchRating >= 90,
-          label: `${rarity} // Rating ${target.matchRating}`,
-          targetId: target.id,
-          targetCode: target.code,
-          title: `${target.company} // ${target.role}`,
-          detail: target.sentinelSummary,
+          urgent: t.matchRating >= 90,
+          label: `${rarity} · ${t.matchRating}`,
+          targetId: t.id,
+          targetCode: t.code,
+          title: `${t.company} · ${t.role}`,
+          detail: t.sentinelSummary,
         });
       }
     }
@@ -95,27 +105,52 @@ export function App() {
     return items;
   }, [targets]);
 
-  const canRunMockScout = mockScoutIndex < EXTRA_MOCK_SPOTTED_TARGETS.length;
+  function triggerStage(
+    kind: StageActionKind,
+    headline: string,
+    newLines: Array<{ speaker: 'Scout' | 'Sentinel'; line: string; highlight?: boolean }>,
+  ) {
+    const now = formatTimeStamp();
+    setStage((prev) => ({
+      seq: prev.seq + 1,
+      kind,
+      headline,
+    }));
+    setCallouts((prev) => {
+      const nextEntries: SquadCallout[] = newLines.map((item, idx) => ({
+        id: `call-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        speaker: item.speaker,
+        time: now,
+        line: item.line,
+        highlight: item.highlight,
+      }));
+      return [...nextEntries, ...prev.map((p) => ({ ...p, highlight: false }))].slice(0, 7);
+    });
+  }
 
-  function updateTarget(id: string, updater: (t: TargetItem) => TargetItem): TargetItem | undefined {
-    let updated: TargetItem | undefined;
-    setTargets((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        updated = updater(item);
-        return updated;
-      }),
-    );
-    return updated;
+  function updateTarget(id: string, updater: (t: TargetItem) => TargetItem) {
+    setTargets((prev) => prev.map((t) => (t.id === id ? updater(t) : t)));
   }
 
   function handleRunMockScout() {
+    if (slotsFull) {
+      triggerStage('idle', 'BOARD FULL // 10/10 SLOTS', [
+        {
+          speaker: 'Scout',
+          line: 'Board at 10/10 cap. Lock in or Dodge a target to open a slot.',
+          highlight: true,
+        },
+      ]);
+      return;
+    }
     if (!canRunMockScout) return;
+
     const nextMock = EXTRA_MOCK_SPOTTED_TARGETS[mockScoutIndex];
     const nextNum = 42 + mockScoutIndex;
     const code = `TGT-0${nextNum}`;
     const now = formatTimeStamp();
     const rarity = getRarity(nextMock.matchRating);
+    const nextSpotted = spottedCount + 1;
 
     const newTarget: TargetItem = {
       id: `t-mock-${nextNum}`,
@@ -129,7 +164,6 @@ export function App() {
       spottedAt: now,
       updatedAt: now,
       sentinelSummary: nextMock.sentinelSummary,
-      signals: nextMock.signals,
       daysSinceLastActivity: 0,
       pingsSent: 0,
     };
@@ -142,7 +176,7 @@ export function App() {
       model: 'gpt-4.1-mini',
       costUsd: 0.0011,
       result: 'Target spotted',
-      reason: `Pulled ${nextMock.company} (${nextMock.role}) from ${nextMock.source}.`,
+      reason: `Pulled ${nextMock.company} from ${nextMock.source}.`,
       targetCode: code,
     };
 
@@ -161,52 +195,75 @@ export function App() {
     setTargets((prev) => [newTarget, ...prev]);
     setLogs((prev) => [sentinelLog, scoutLog, ...prev]);
     setMockScoutIndex((i) => i + 1);
-    setNotice(
-      `Scout spotted ${code} (${nextMock.company}). Sentinel scored Match rating ${nextMock.matchRating} (${rarity}).`,
-    );
+
+    triggerStage('scout_run', `${code} // RATING ${nextMock.matchRating} (${rarity.toUpperCase()})`, [
+      {
+        speaker: 'Sentinel',
+        line: `${code} scored ${nextMock.matchRating} (${rarity}). ${
+          nextMock.matchRating >= 80 ? 'Strong Lock in.' : nextMock.matchRating < 70 ? 'Suggest Dodge.' : 'Review fit.'
+        }`,
+        highlight: true,
+      },
+      {
+        speaker: 'Scout',
+        line: `Target spotted: ${nextMock.company} (${nextSpotted}/${MAX_SPOTTED_SLOTS}). Passing to Sentinel.`,
+      },
+    ]);
   }
 
   function handleLockIn(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
-    updateTarget(id, (t) => ({
-      ...t,
-      status: 'locked_in',
-      updatedAt: now,
-    }));
-    setNotice(`${target.code} set to Lock in. Ready to log Match played once applied.`);
+    const now = formatTimeStamp();
+    updateTarget(id, (t) => ({ ...t, status: 'locked_in', updatedAt: now }));
+
+    triggerStage('lock_in', `${target.code} // LOCK IN`, [
+      {
+        speaker: 'Sentinel',
+        line: `${target.code} (${target.company}) locked in. Ready for Match played.`,
+        highlight: true,
+      },
+      {
+        speaker: 'Scout',
+        line: `Slot cleared (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}). Standing by.`,
+      },
+    ]);
   }
 
   function handleDodge(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
-    updateTarget(id, (t) => ({
-      ...t,
-      status: 'dodged',
-      anchorHold: false,
-      updatedAt: now,
-    }));
-    setNotice(`${target.code} marked Dodge and moved to Closed.`);
+    const now = formatTimeStamp();
+    updateTarget(id, (t) => ({ ...t, status: 'dodged', anchorHold: false, updatedAt: now }));
+
+    triggerStage('dodge', `${target.code} // DODGED`, [
+      {
+        speaker: 'Scout',
+        line: `${target.code} dodged. Board now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
+        highlight: true,
+      },
+    ]);
   }
 
   function handleClearAnchorHalt(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
-    updateTarget(id, (t) => ({
-      ...t,
-      anchorHold: false,
-      updatedAt: now,
-    }));
-    setNotice(`${target.code} Anchor halt released. Ready for Match played.`);
+    const now = formatTimeStamp();
+    updateTarget(id, (t) => ({ ...t, anchorHold: false, updatedAt: now }));
+
+    triggerStage('anchor_halt', `${target.code} // HALT RELEASED`, [
+      {
+        speaker: 'Sentinel',
+        line: `Anchor halt cleared on ${target.code}. Go ahead with Match played.`,
+        highlight: true,
+      },
+    ]);
   }
 
   function handleLogMatchPlayed(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
+    const now = formatTimeStamp();
     updateTarget(id, (t) => ({
       ...t,
       status: 'match_played',
@@ -214,25 +271,39 @@ export function App() {
       daysSinceLastActivity: 0,
       updatedAt: now,
     }));
+
+    const hitQuest =
+      progress.weeklyMatchesPlayed < progress.weeklyQuestTarget &&
+      progress.weeklyMatchesPlayed + 1 >= progress.weeklyQuestTarget;
+
     setProgress((prev) => {
       const nextWeekly = prev.weeklyMatchesPlayed + 1;
-      const crossedQuest =
+      const crossed =
         prev.weeklyMatchesPlayed < prev.weeklyQuestTarget &&
         nextWeekly >= prev.weeklyQuestTarget;
       return {
         ...prev,
         xp: prev.xp + XP_REWARDS.matchPlayed,
         weeklyMatchesPlayed: nextWeekly,
-        streakWeeks: crossedQuest ? prev.streakWeeks + 1 : prev.streakWeeks,
+        streakWeeks: crossed ? prev.streakWeeks + 1 : prev.streakWeeks,
       };
     });
-    setNotice(`${target.code} logged as Match played (+${XP_REWARDS.matchPlayed} XP).`);
+
+    triggerStage('match_played', `${target.code} // MATCH PLAYED (+10 XP)`, [
+      {
+        speaker: 'Sentinel',
+        line: hitQuest
+          ? `${target.code} Match played (+10 XP). Weekly quest hit, streak extended.`
+          : `${target.code} Match played (+10 XP). Watching reply window.`,
+        highlight: true,
+      },
+    ]);
   }
 
   function handleLogPingSent(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
+    const now = formatTimeStamp();
     updateTarget(id, (t) => ({
       ...t,
       status: 'ping_sent',
@@ -245,26 +316,40 @@ export function App() {
       xp: prev.xp + XP_REWARDS.pingSent,
       pingsLogged: prev.pingsLogged + 1,
     }));
-    setNotice(`${target.code} logged as Ping sent (+${XP_REWARDS.pingSent} XP).`);
+
+    triggerStage('ping_sent', `${target.code} // PING SENT (+5 XP)`, [
+      {
+        speaker: 'Sentinel',
+        line: `Ping sent on ${target.code} (${target.company}). +5 XP logged.`,
+        highlight: true,
+      },
+    ]);
   }
 
   function handleMarkGoneDark(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
+    const now = formatTimeStamp();
     updateTarget(id, (t) => ({
       ...t,
       status: 'gone_dark',
       daysSinceLastActivity: Math.max(14, t.daysSinceLastActivity),
       updatedAt: now,
     }));
-    setNotice(`${target.code} marked Gone dark and queued in Comms.`);
+
+    triggerStage('gone_dark', `${target.code} // GONE DARK`, [
+      {
+        speaker: 'Scout',
+        line: `${target.code} marked Gone dark (14d+ silent). Queued in Comms.`,
+        highlight: true,
+      },
+    ]);
   }
 
   function handleLogClutchRound(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
+    const now = formatTimeStamp();
     updateTarget(id, (t) => ({
       ...t,
       status: 'clutch_round',
@@ -276,13 +361,24 @@ export function App() {
       xp: prev.xp + XP_REWARDS.clutchRound,
       clutchRoundsLogged: prev.clutchRoundsLogged + 1,
     }));
-    setNotice(`${target.code} advanced to Clutch round (+${XP_REWARDS.clutchRound} XP).`);
+
+    triggerStage('clutch_round', `${target.code} // CLUTCH ROUND (+50 XP)`, [
+      {
+        speaker: 'Sentinel',
+        line: `Clutch round active on ${target.company}. +50 XP added.`,
+        highlight: true,
+      },
+      {
+        speaker: 'Scout',
+        line: `High-value thread. Keeping board focused.`,
+      },
+    ]);
   }
 
   function handleLogRoundLost(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
+    const now = formatTimeStamp();
     updateTarget(id, (t) => ({
       ...t,
       status: 'round_lost',
@@ -291,283 +387,216 @@ export function App() {
     }));
 
     const nextShards = progress.armorShards + 1;
-    const forgedBadge =
+    const forged =
       Math.floor(nextShards / SHARDS_PER_ARMOR_BADGE) > progress.rejectionArmorBadges;
 
     setProgress((prev) => {
-      const updatedShards = prev.armorShards + 1;
+      const updated = prev.armorShards + 1;
       return {
         ...prev,
         xp: prev.xp + XP_REWARDS.roundLost,
-        armorShards: updatedShards,
-        rejectionArmorBadges: Math.floor(updatedShards / SHARDS_PER_ARMOR_BADGE),
+        armorShards: updated,
+        rejectionArmorBadges: Math.floor(updated / SHARDS_PER_ARMOR_BADGE),
       };
     });
 
-    setNotice(
-      forgedBadge
-        ? `${target.code} logged as Round lost (+${XP_REWARDS.roundLost} XP, +1 armor shard). Rejection Armor badge forged.`
-        : `${target.code} logged as Round lost (+${XP_REWARDS.roundLost} XP, +1 armor shard).`,
+    triggerStage(
+      'round_lost',
+      forged ? `${target.code} // ARMOR BADGE FORGED` : `${target.code} // ROUND LOST (+5 XP)`,
+      [
+        {
+          speaker: 'Sentinel',
+          line: forged
+            ? `Round lost (+5 XP, 10/10 shards). Rejection Armor badge forged.`
+            : `Round lost on ${target.code}. +5 XP and +1 armor shard (${nextShards % 10}/10).`,
+          highlight: true,
+        },
+        {
+          speaker: 'Scout',
+          line: `Logged and cleared. Next target ready.`,
+        },
+      ],
     );
   }
 
   function handleLogMatchWon(id: string) {
-    const now = formatTimeStamp();
     const target = targets.find((t) => t.id === id);
     if (!target) return;
-    updateTarget(id, (t) => ({
-      ...t,
-      status: 'match_won',
-      updatedAt: now,
-    }));
-    setProgress((prev) => ({
-      ...prev,
-      seasonComplete: true,
-    }));
-    setNotice(`${target.code}: Match won, season complete.`);
+    const now = formatTimeStamp();
+    updateTarget(id, (t) => ({ ...t, status: 'match_won', updatedAt: now }));
+    setProgress((prev) => ({ ...prev, seasonComplete: true }));
+
+    triggerStage('match_won', `${target.code} // MATCH WON, SEASON COMPLETE`, [
+      {
+        speaker: 'Sentinel',
+        line: `Match won, season complete on ${target.company}.`,
+        highlight: true,
+      },
+      {
+        speaker: 'Scout',
+        line: `Stand down confirmed. Pipeline complete.`,
+      },
+    ]);
   }
 
   function handleUpdateWeeklyQuestTarget(targetNum: number) {
-    setProgress((prev) => ({
-      ...prev,
-      weeklyQuestTarget: targetNum,
-    }));
-    setNotice(`Weekly quest target updated to ${targetNum} Match played entries.`);
+    setProgress((prev) => ({ ...prev, weeklyQuestTarget: targetNum }));
+    triggerStage('idle', `WEEKLY QUEST // ${targetNum} MATCHES`, [
+      {
+        speaker: 'Sentinel',
+        line: `Weekly quest target updated to ${targetNum} Match played.`,
+        highlight: true,
+      },
+    ]);
   }
 
   return (
-    <div className="hud-shell">
-      <header className="hud-topbar">
-        <div className="hud-brand">
-          <span className="hud-brand-mark">
-            <IconRankupMark size={20} />
-          </span>
-          <span className="hud-brand-name">RANKUP</span>
-          <span className="hud-brand-tag">V1 MOCK</span>
-        </div>
-
-        <div className="hud-telemetry tabular">
-          <div className="telemetry-cell">
-            <div>
-              <span className="telemetry-label">Rank // LVL {level}</span>
-              <span className="telemetry-value telemetry-value--accent">
-                {rankInfo.current.name}
-              </span>
-            </div>
+    <div className="hud-app">
+      <header className="topbar">
+        <div className="topbar-left">
+          <div className="brand">
+            <span className="brand-mark">
+              <IconRankupMark size={18} />
+            </span>
+            <span className="brand-title">RANKUP</span>
           </div>
 
-          <div className="telemetry-cell telemetry-cell--grow">
-            <div>
-              <span className="telemetry-label">XP Progress</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="telemetry-value">{progress.xp}</span>
-                <div className="xp-track" aria-label={`Rank progress ${rankInfo.progressPct}%`}>
-                  <div className="xp-fill" style={{ width: `${rankInfo.progressPct}%` }} />
-                </div>
-                <span className="telemetry-sub">
-                  {rankInfo.next ? `${rankInfo.xpToNext} to ${rankInfo.next.name}` : 'MAX'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="telemetry-cell">
-            <div>
-              <span className="telemetry-label">Weekly Quest</span>
-              <span className="telemetry-value">
-                {progress.weeklyMatchesPlayed}/{progress.weeklyQuestTarget}
-              </span>
-            </div>
-          </div>
-
-          <div className="telemetry-cell">
-            <div>
-              <span className="telemetry-label">Streak</span>
-              <span className="telemetry-value">{progress.streakWeeks}W</span>
-            </div>
-          </div>
-
-          <div className="telemetry-cell">
-            <IconShield size={16} />
-            <div>
-              <span className="telemetry-label">Armor Shards</span>
-              <span className="telemetry-value">
-                {currentShardsInSet}/{SHARDS_PER_ARMOR_BADGE}
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="telemetry-cell--button"
-            onClick={() => setScreen('comms')}
-          >
-            <IconComms size={16} />
-            <div>
-              <span className="telemetry-label">Comms</span>
-              <span
-                className={`telemetry-value ${
-                  commsItems.length > 0 ? 'telemetry-value--accent' : ''
-                }`}
-              >
-                {commsItems.length}
-              </span>
-            </div>
-          </button>
-        </div>
-      </header>
-
-      <aside className="hud-nav">
-        <div>
-          <div className="nav-section-label">HUD Screens</div>
-          <nav className="nav-list" aria-label="Primary navigation">
+          <nav className="topnav" aria-label="HUD navigation">
             <button
               type="button"
-              className={`nav-item ${screen === 'targets' ? 'nav-item--active' : ''}`}
+              className={`topnav-btn ${screen === 'targets' ? 'topnav-btn--active' : ''}`}
               onClick={() => setScreen('targets')}
             >
-              <span className="nav-item-left">
-                <IconTarget size={16} />
-                <span className="nav-item-label">Target board</span>
+              Targets
+              <span className="topnav-count tabular">
+                {spottedCount}/{MAX_SPOTTED_SLOTS}
               </span>
-              <span className="nav-count tabular">{spottedCount}</span>
             </button>
-
             <button
               type="button"
-              className={`nav-item ${screen === 'squad' ? 'nav-item--active' : ''}`}
+              className={`topnav-btn ${screen === 'squad' ? 'topnav-btn--active' : ''}`}
               onClick={() => setScreen('squad')}
             >
-              <span className="nav-item-left">
-                <IconSquad size={16} />
-                <span className="nav-item-label">Squad</span>
-              </span>
-              <span className="nav-count tabular">2/8</span>
+              Squad
+              <span className="topnav-count tabular">2/8</span>
             </button>
-
             <button
               type="button"
-              className={`nav-item ${screen === 'rank' ? 'nav-item--active' : ''}`}
+              className={`topnav-btn ${screen === 'rank' ? 'topnav-btn--active' : ''}`}
               onClick={() => setScreen('rank')}
             >
-              <span className="nav-item-left">
-                <IconRank size={16} />
-                <span className="nav-item-label">XP and rank</span>
-              </span>
-              <span className="nav-count tabular">L{level}</span>
+              Rank
+              <span className="topnav-count tabular">L{level}</span>
             </button>
-
             <button
               type="button"
-              className={`nav-item ${screen === 'comms' ? 'nav-item--active' : ''}`}
+              className={`topnav-btn ${screen === 'comms' ? 'topnav-btn--active' : ''}`}
               onClick={() => setScreen('comms')}
             >
-              <span className="nav-item-left">
-                <IconComms size={16} />
-                <span className="nav-item-label">Comms</span>
-              </span>
+              Comms
               <span
-                className={`nav-count tabular ${
-                  commsItems.length > 0 ? 'nav-count--accent' : ''
+                className={`topnav-count tabular ${
+                  commsItems.length > 0 ? 'topnav-count--accent' : ''
                 }`}
               >
                 {commsItems.length}
               </span>
             </button>
-
             <button
               type="button"
-              className={`nav-item ${screen === 'log' ? 'nav-item--active' : ''}`}
+              className={`topnav-btn ${screen === 'log' ? 'topnav-btn--active' : ''}`}
               onClick={() => setScreen('log')}
             >
-              <span className="nav-item-left">
-                <IconLog size={16} />
-                <span className="nav-item-label">Match log</span>
-              </span>
-              <span className="nav-count tabular">{logs.length}</span>
+              Log
+              <span className="topnav-count tabular">{logs.length}</span>
             </button>
           </nav>
         </div>
 
-        <div className="nav-footer tabular">
-          <div className="nav-footer-row">
-            <span>DATA MODE</span>
-            <span className="nav-footer-val">LOCAL MOCK</span>
+        <div className="topbar-right tabular">
+          <div className="hud-stat">
+            <span className="hud-stat-label">Rank</span>
+            <span className="hud-stat-val hud-stat-val--accent">{rankInfo.current.name}</span>
           </div>
-          <div className="nav-footer-row">
-            <span>LIVE SQUAD</span>
-            <span className="nav-footer-val">SCOUT / SENTINEL</span>
+
+          <div className="hud-stat">
+            <span className="hud-stat-val">{progress.xp}</span>
+            <span className="hud-stat-label">XP</span>
+            <div className="xp-mini" aria-label={`Rank progress ${rankInfo.progressPct}%`}>
+              <div className="xp-mini-fill" style={{ width: `${rankInfo.progressPct}%` }} />
+            </div>
           </div>
-          <div className="nav-footer-row">
-            <span>SEASON</span>
-            <span className="nav-footer-val">
-              {progress.seasonComplete ? 'COMPLETE' : `S0${progress.season}`}
+
+          <div className="hud-stat">
+            <span className="hud-stat-label">Quest</span>
+            <span className="hud-stat-val">
+              {progress.weeklyMatchesPlayed}/{progress.weeklyQuestTarget}
+            </span>
+          </div>
+
+          <div className="hud-stat">
+            <span className="hud-stat-label">Shards</span>
+            <span className="hud-stat-val">
+              {shardsInSet}/{SHARDS_PER_ARMOR_BADGE}
             </span>
           </div>
         </div>
-      </aside>
+      </header>
 
-      <main className="hud-main">
-        {notice && (
-          <div className="notice-bar" role="status">
-            <span>{notice}</span>
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              onClick={() => setNotice(null)}
-              aria-label="Dismiss status notice"
-            >
-              <IconClose size={12} />
-            </button>
-          </div>
-        )}
+      <div className="workspace">
+        <main className="stage-column">
+          {screen === 'targets' && (
+            <TargetBoardScreen
+              targets={targets}
+              canRunMockScout={canRunMockScout}
+              slotsFull={slotsFull}
+              onRunMockScout={handleRunMockScout}
+              onLockIn={handleLockIn}
+              onDodge={handleDodge}
+              onClearAnchorHalt={handleClearAnchorHalt}
+              onLogMatchPlayed={handleLogMatchPlayed}
+              onLogPingSent={handleLogPingSent}
+              onMarkGoneDark={handleMarkGoneDark}
+              onLogClutchRound={handleLogClutchRound}
+              onLogRoundLost={handleLogRoundLost}
+              onLogMatchWon={handleLogMatchWon}
+            />
+          )}
 
-        {screen === 'targets' && (
-          <TargetBoardScreen
-            targets={targets}
-            canRunMockScout={canRunMockScout}
-            onRunMockScout={handleRunMockScout}
-            onLockIn={handleLockIn}
-            onDodge={handleDodge}
-            onClearAnchorHalt={handleClearAnchorHalt}
-            onLogMatchPlayed={handleLogMatchPlayed}
-            onLogPingSent={handleLogPingSent}
-            onMarkGoneDark={handleMarkGoneDark}
-            onLogClutchRound={handleLogClutchRound}
-            onLogRoundLost={handleLogRoundLost}
-            onLogMatchWon={handleLogMatchWon}
-          />
-        )}
+          {screen === 'squad' && (
+            <SquadScreen
+              logs={logs}
+              canRunMockScout={canRunMockScout}
+              slotsFull={slotsFull}
+              onRunMockScout={handleRunMockScout}
+            />
+          )}
 
-        {screen === 'squad' && (
-          <SquadScreen
-            logs={logs}
-            canRunMockScout={canRunMockScout}
-            onRunMockScout={handleRunMockScout}
-          />
-        )}
+          {screen === 'rank' && (
+            <RankScreen
+              progress={progress}
+              onUpdateWeeklyQuestTarget={handleUpdateWeeklyQuestTarget}
+            />
+          )}
 
-        {screen === 'rank' && (
-          <RankScreen
-            progress={progress}
-            onUpdateWeeklyQuestTarget={handleUpdateWeeklyQuestTarget}
-          />
-        )}
+          {screen === 'comms' && (
+            <CommsScreen
+              items={commsItems}
+              onLockIn={handleLockIn}
+              onDodge={handleDodge}
+              onClearAnchorHalt={handleClearAnchorHalt}
+              onLogPingSent={handleLogPingSent}
+              onLogRoundLost={handleLogRoundLost}
+            />
+          )}
 
-        {screen === 'comms' && (
-          <CommsScreen
-            items={commsItems}
-            onLockIn={handleLockIn}
-            onDodge={handleDodge}
-            onClearAnchorHalt={handleClearAnchorHalt}
-            onLogPingSent={handleLogPingSent}
-            onLogRoundLost={handleLogRoundLost}
-          />
-        )}
+          {screen === 'log' && <MatchLogScreen logs={logs} />}
+        </main>
 
-        {screen === 'log' && <MatchLogScreen logs={logs} />}
-      </main>
+        <SquadStage stage={stage} callouts={callouts} spottedCount={spottedCount} />
+      </div>
     </div>
   );
 }
+
 export default App;

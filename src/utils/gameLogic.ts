@@ -7,6 +7,8 @@ import type {
   TargetStatus,
 } from '../types/rankup';
 
+export const MAX_SPOTTED_SLOTS = 10;
+
 export const XP_REWARDS = {
   matchPlayed: 10,
   pingSent: 5,
@@ -96,7 +98,6 @@ export function getRankInfo(xp: number): {
 export interface EarnedBadge {
   id: string;
   name: string;
-  rule: string;
   earned: boolean;
   progressText: string;
 }
@@ -106,48 +107,42 @@ export function getBadges(progress: PlayerProgress): EarnedBadge[] {
   return [
     {
       id: 'season-zero',
-      name: 'Season 0 Archivist',
-      rule: 'Import previous tracker once for baseline XP.',
+      name: 'Season 0 Import',
       earned: progress.seasonZero.recordsImported > 0,
-      progressText: `${progress.seasonZero.recordsImported} records imported`,
+      progressText: `${progress.seasonZero.recordsImported} records`,
     },
     {
       id: 'rejection-armor',
       name: 'Rejection Armor',
-      rule: 'Collect 10 armor shards from Round lost outcomes.',
       earned: progress.rejectionArmorBadges > 0,
       progressText:
         progress.rejectionArmorBadges > 0
-          ? `${progress.rejectionArmorBadges} badge(s) forged`
-          : `${progress.armorShards % SHARDS_PER_ARMOR_BADGE} / ${SHARDS_PER_ARMOR_BADGE} shards`,
+          ? `${progress.rejectionArmorBadges} forged`
+          : `${progress.armorShards % SHARDS_PER_ARMOR_BADGE}/${SHARDS_PER_ARMOR_BADGE} shards`,
     },
     {
       id: 'weekly-quest',
       name: 'Weekly Quota',
-      rule: 'Hit the weekly target of 5-10 Match played entries.',
       earned: questHit,
-      progressText: `${progress.weeklyMatchesPlayed} / ${progress.weeklyQuestTarget} this week`,
+      progressText: `${progress.weeklyMatchesPlayed}/${progress.weeklyQuestTarget}`,
     },
     {
       id: 'clutch-entry',
       name: 'Clutch Contender',
-      rule: 'Reach at least one Clutch round.',
       earned: progress.clutchRoundsLogged > 0,
       progressText: `${progress.clutchRoundsLogged} logged`,
     },
     {
       id: 'signal-discipline',
       name: 'Signal Discipline',
-      rule: 'Send 3 follow-ups (Ping sent) on quiet threads.',
       earned: progress.pingsLogged >= 3,
-      progressText: `${progress.pingsLogged} / 3 pings`,
+      progressText: `${progress.pingsLogged}/3 pings`,
     },
     {
       id: 'season-closer',
       name: 'Match Won',
-      rule: 'Log Match won, season complete.',
       earned: progress.seasonComplete,
-      progressText: progress.seasonComplete ? 'Season complete' : 'In progress',
+      progressText: progress.seasonComplete ? 'Complete' : 'Open',
     },
   ];
 }
@@ -155,7 +150,6 @@ export function getBadges(progress: PlayerProgress): EarnedBadge[] {
 export interface AgentLogStats {
   runs: number;
   totalCostUsd: number;
-  lastResult: string;
 }
 
 export function getAgentStatsFromLog(
@@ -167,7 +161,6 @@ export function getAgentStatsFromLog(
   return {
     runs: entries.length,
     totalCostUsd,
-    lastResult: entries[0]?.result ?? 'No runs',
   };
 }
 
@@ -178,5 +171,5 @@ export function formatCostUsd(cost: number): string {
 export function formatTimeStamp(date = new Date()): string {
   const hh = String(date.getHours()).padStart(2, '0');
   const mm = String(date.getMinutes()).padStart(2, '0');
-  return `Today ${hh}:${mm}`;
+  return `${hh}:${mm}`;
 }

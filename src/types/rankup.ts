@@ -26,9 +26,9 @@ export type AgentId =
 export interface SquadAgent {
   id: AgentId;
   name: string;
+  shortCode: string;
   role: string;
   liveInV1: boolean;
-  summary: string;
   model: string;
 }
 
@@ -44,7 +44,6 @@ export interface TargetItem {
   spottedAt: string;
   updatedAt: string;
   sentinelSummary: string;
-  signals: string[];
   daysSinceLastActivity: number;
   pingsSent: number;
   anchorHold?: boolean;
@@ -71,7 +70,6 @@ export interface RankTier {
 export interface SeasonZeroImport {
   recordsImported: number;
   xpAwarded: number;
-  importedOn: string;
   countedOnce: true;
 }
 
@@ -98,4 +96,33 @@ export interface CommsItem {
   targetCode: string;
   title: string;
   detail: string;
+}
+
+export type StageActionKind =
+  | 'idle'
+  | 'scout_run'
+  | 'lock_in'
+  | 'dodge'
+  | 'match_played'
+  | 'ping_sent'
+  | 'gone_dark'
+  | 'clutch_round'
+  | 'round_lost'
+  | 'anchor_halt'
+  | 'match_won';
+
+export interface StageState {
+  seq: number;
+  kind: StageActionKind;
+  headline: string;
+  targetCode?: string;
+  rating?: number;
+}
+
+export interface SquadCallout {
+  id: string;
+  speaker: 'Scout' | 'Sentinel';
+  time: string;
+  line: string;
+  highlight?: boolean;
 }
