@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AuthGate } from './components/AuthGate';
 import { IconRankupMark } from './components/Icons';
 import { SquadStage } from './components/SquadStage';
 import {
@@ -34,6 +35,14 @@ import {
 } from './utils/gameLogic';
 
 export function App() {
+  return (
+    <AuthGate>
+      {(_session, onSignOut) => <HudWorkspace onSignOut={onSignOut} />}
+    </AuthGate>
+  );
+}
+
+function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
   const [screen, setScreen] = useState<ScreenId>('targets');
   const [targets, setTargets] = useState<TargetItem[]>(INITIAL_TARGETS);
   const [logs, setLogs] = useState<MatchLogEntry[]>(INITIAL_MATCH_LOG);
@@ -540,6 +549,10 @@ export function App() {
               {shardsInSet}/{SHARDS_PER_ARMOR_BADGE}
             </span>
           </div>
+
+          <button type="button" className="btn btn--quiet btn--sm" onClick={onSignOut}>
+            Sign out
+          </button>
         </div>
       </header>
 

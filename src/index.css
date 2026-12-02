@@ -732,6 +732,75 @@ button {
   color: var(--text-muted);
 }
 
+/* Auth Gate (flat Signal Gold login) */
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background-color: var(--bg-base);
+}
+
+.auth-panel {
+  width: 100%;
+  max-width: 360px;
+  background-color: var(--bg-panel);
+  border-top: 2px solid var(--accent);
+  padding: 24px;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+
+.auth-lock {
+  margin-left: auto;
+  color: var(--text-muted);
+  display: inline-flex;
+}
+
+.auth-copy {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.auth-input {
+  width: 100%;
+  padding: 10px 12px;
+  background-color: var(--bg-base);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.auth-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.auth-error {
+  padding: 9px 11px;
+  margin-bottom: 12px;
+  background-color: var(--accent-surface);
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
 /* Right Rail: Live 2D Squad Stage + Radio Callouts */
 .squad-rail {
   display: flex;
