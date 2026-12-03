@@ -67,16 +67,13 @@ export function AuthGate({ children }: AuthGateProps) {
       <div className="auth-shell">
         <div className="auth-panel">
           <div className="auth-brand">
-            <span className="brand-mark">
-              <IconRankupMark size={20} />
+            <span className="brand-icon-wrap">
+              <IconRankupMark size={15} />
             </span>
-            <span className="brand-title">RANKUP</span>
-          </div>
-          <div className="mono status-word--accent" style={{ marginBottom: 8 }}>
-            CONFIG REQUIRED
+            <span className="auth-title">Rankup</span>
           </div>
           <p className="auth-copy">
-            Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local, then restart the dev server.
+            Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local, then restart Vite.
           </p>
         </div>
       </div>
@@ -87,7 +84,9 @@ export function AuthGate({ children }: AuthGateProps) {
     return (
       <div className="auth-shell">
         <div className="auth-panel">
-          <div className="mono muted">VERIFYING SESSION...</div>
+          <p className="auth-copy" style={{ marginBottom: 0 }}>
+            Checking your session...
+          </p>
         </div>
       </div>
     );
@@ -98,34 +97,32 @@ export function AuthGate({ children }: AuthGateProps) {
       <div className="auth-shell">
         <form className="auth-panel" onSubmit={handleSignIn}>
           <div className="auth-brand">
-            <span className="brand-mark">
-              <IconRankupMark size={20} />
+            <span className="brand-icon-wrap">
+              <IconRankupMark size={15} />
             </span>
-            <span className="brand-title">RANKUP</span>
+            <span className="auth-title">Rankup</span>
             <span className="auth-lock">
               <IconLock size={14} />
             </span>
           </div>
 
-          <div className="mono muted" style={{ marginBottom: 18 }}>
-            PRIVATE ACCESS // SIGN IN
-          </div>
+          <p className="auth-copy">Private Squad Campus. Sign in with your account to enter.</p>
 
           <label className="auth-field">
-            <span className="mono muted">EMAIL</span>
+            <span className="auth-label">Email</span>
             <input
               type="email"
               required
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="operator@domain.com"
+              placeholder="you@domain.com"
               className="auth-input"
             />
           </label>
 
           <label className="auth-field">
-            <span className="mono muted">PASSWORD</span>
+            <span className="auth-label">Password</span>
             <input
               type="password"
               required
@@ -145,11 +142,11 @@ export function AuthGate({ children }: AuthGateProps) {
 
           <button
             type="submit"
-            className="btn btn--accent"
-            style={{ width: '100%', marginTop: 6 }}
+            className="btn btn--primary"
+            style={{ width: '100%', padding: '11px 16px', marginTop: 4 }}
             disabled={submitting}
           >
-            {submitting ? 'Signing in...' : 'Sign in'}
+            {submitting ? 'Signing in...' : 'Enter Campus'}
           </button>
         </form>
       </div>

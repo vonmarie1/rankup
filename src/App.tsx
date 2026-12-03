@@ -1,13 +1,23 @@
 import { useMemo, useState } from 'react';
 import { AuthGate } from './components/AuthGate';
-import { IconRankupMark } from './components/Icons';
-import { SquadStage } from './components/SquadStage';
+import { CAMPUS_STATIONS, DioramaCampus } from './components/DioramaCampus';
+import {
+  IconCenter,
+  IconClose,
+  IconLock,
+  IconMinus,
+  IconMoon,
+  IconPlus,
+  IconRankupMark,
+  IconSun,
+} from './components/Icons';
 import {
   EXTRA_MOCK_SPOTTED_TARGETS,
   INITIAL_CALLOUTS,
   INITIAL_MATCH_LOG,
   INITIAL_PROGRESS,
   INITIAL_TARGETS,
+  SQUAD_AGENTS,
 } from './data/mockData';
 import { CommsScreen } from './screens/CommsScreen';
 import { MatchLogScreen } from './screens/MatchLogScreen';
@@ -15,13 +25,13 @@ import { RankScreen } from './screens/RankScreen';
 import { SquadScreen } from './screens/SquadScreen';
 import { TargetBoardScreen } from './screens/TargetBoardScreen';
 import type {
+  CampusDirective,
   CommsItem,
   MatchLogEntry,
   PlayerProgress,
-  ScreenId,
   SquadCallout,
   StageActionKind,
-  StageState,
+  StationId,
   TargetItem,
 } from './types/rankup';
 import {
@@ -37,27 +47,102 @@ import {
 export function App() {
   return (
     <AuthGate>
-      {(_session, onSignOut) => <HudWorkspace onSignOut={onSignOut} />}
+      {(_session, onSignOut) => <CampusWorkspace onSignOut={onSignOut} />}
     </AuthGate>
   );
 }
 
-function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
-  const [screen, setScreen] = useState<ScreenId>('targets');
+const DRAWER_COPY: Record<
+  StationId,
+  { kicker: string; title: string; subtitle: string; locked?: boolean }
+> = {
+  targets: {
+    kicker: 'Station 01 · Job Hunting',
+    title: 'Scout Outpost',
+    subtitle: 'Review Target spotted roles, Lock in or Dodge, and log match results.',
+  },
+  squad: {
+    kicker: 'Station 02 · Fit & Roster',
+    title: 'Sentinel Tower',
+    subtitle: 'Only Scout and Sentinel are live in v1. Six role plots unlock in v2.',
+  },
+  comms: {
+    kicker: 'Station 03 · Needs You',
+    title: 'Comms Post',
+    subtitle: 'Anchor halt holds, Gone dark threads, and 70+ Target spotted calls.',
+  },
+  rank: {
+    kicker: 'Station 04 · Progression',
+    title: 'Rank Hall',
+    subtitle: 'Solo rank ladder, weekly quest discipline, Rejection Armor, and Season 0.',
+  },
+  log: {
+    kicker: 'Station 05 · Telemetry',
+    title: 'Log Archive',
+    subtitle: 'Every agent action with timestamp, model, cost, result, and reason.',
+  },
+  support: {
+    kicker: 'Locked Plot · Coming in v2',
+    title: 'Support Studio',
+    subtitle: 'CV tailor workstation. Locked until v2.',
+    locked: true,
+  },
+  checker: {
+    kicker: 'Locked Plot · Coming in v2',
+    title: 'Checker Desk',
+    subtitle: 'CV check workstation. Locked until v2.',
+    locked: true,
+  },
+  anchor: {
+    kicker: 'Locked Plot · Coming in v2',
+    title: 'Anchor Gate',
+    subtitle: 'Final check hold station. Locked until v2.',
+    locked: true,
+  },
+  entry: {
+    kicker: 'Locked Plot · Coming in v2',
+    title: 'Entry Bay',
+    subtitle: 'Application preparation station. Locked until v2.',
+    locked: true,
+  },
+  intel: {
+    kicker: 'Locked Plot · Coming in v2',
+    title: 'Intel Observatory',
+    subtitle: 'Automated status checker station. Locked until v2.',
+    locked: true,
+  },
+  squad_leader: {
+    kicker: 'Locked Plot · Coming in v2',
+    title: 'Squad Leader Hall',
+    subtitle: 'Multi-agent orchestrator pavilion. Locked until v2.',
+    locked: true,
+  },
+};
+
+function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
+  const [selectedStation, setSelectedStation] = useState<StationId | null>('targets');
+  const [nightMode, setNightMode] = useState(false);
+  const [radioOpen, setRadioOpen] = useState(false);
+  const [zoomCommand, setZoomCommand] = useState<{
+    seq: number;
+    delta: number;
+    reset?: boolean;
+  }>({ seq: 0, delta: 0 });
+
   const [targets, setTargets] = useState<TargetItem[]>(INITIAL_TARGETS);
   const [logs, setLogs] = useState<MatchLogEntry[]>(INITIAL_MATCH_LOG);
   const [progress, setProgress] = useState<PlayerProgress>(INITIAL_PROGRESS);
   const [mockScoutIndex, setMockScoutIndex] = useState(0);
   const [callouts, setCallouts] = useState<SquadCallout[]>(INITIAL_CALLOUTS);
-  const [stage, setStage] = useState<StageState>({
+  const [directive, setDirective] = useState<CampusDirective>({
     seq: 0,
     kind: 'idle',
-    headline: 'STANDBY // SCOUT + SENTINEL ONLINE',
+    station: 'targets',
+    headline: 'Scout and Sentinel are active on campus.',
   });
 
   const level = getLevelFromXp(progress.xp);
   const rankInfo = getRankInfo(progress.xp);
-  const shardsInSet = progress.armorShards % SHARDS_PER_ARMOR_BADGE;
   const spottedCount = targets.filter((t) => t.status === 'target_spotted').length;
   const slotsFull = spottedCount >= MAX_SPOTTED_SLOTS;
   const canRunMockScout = mockScoutIndex < EXTRA_MOCK_SPOTTED_TARGETS.length;
@@ -74,7 +159,7 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           label: 'Anchor halt',
           targetId: t.id,
           targetCode: t.code,
-          title: `${t.company} · ${t.role}`,
+          title: `${t.company} — ${t.role}`,
           detail: 'Final check hold. Release Anchor halt before logging Match played.',
         });
       }
@@ -89,8 +174,8 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           label: 'Gone dark',
           targetId: t.id,
           targetCode: t.code,
-          title: `${t.company} · ${t.role}`,
-          detail: `${t.daysSinceLastActivity}d silent. Send Ping sent (+5 XP) or close as Round lost.`,
+          title: `${t.company} — ${t.role}`,
+          detail: `${t.daysSinceLastActivity} days silent. Log Ping sent (+5 XP) or Round lost.`,
         });
       }
     }
@@ -105,7 +190,7 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           label: `${rarity} · ${t.matchRating}`,
           targetId: t.id,
           targetCode: t.code,
-          title: `${t.company} · ${t.role}`,
+          title: `${t.company} — ${t.role}`,
           detail: t.sentinelSummary,
         });
       }
@@ -114,27 +199,51 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     return items;
   }, [targets]);
 
-  function triggerStage(
+  function dispatchCampus(
     kind: StageActionKind,
+    station: StationId,
     headline: string,
     newLines: Array<{ speaker: 'Scout' | 'Sentinel'; line: string; highlight?: boolean }>,
   ) {
     const now = formatTimeStamp();
-    setStage((prev) => ({
+    const scoutLine = newLines.find((l) => l.speaker === 'Scout')?.line;
+    const sentinelLine = newLines.find((l) => l.speaker === 'Sentinel')?.line;
+
+    setDirective((prev) => ({
       seq: prev.seq + 1,
       kind,
+      station,
       headline,
+      scoutLine,
+      sentinelLine,
     }));
-    setCallouts((prev) => {
-      const nextEntries: SquadCallout[] = newLines.map((item, idx) => ({
-        id: `call-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-        speaker: item.speaker,
-        time: now,
-        line: item.line,
-        highlight: item.highlight,
+
+    if (newLines.length > 0) {
+      setCallouts((prev) => {
+        const additions: SquadCallout[] = newLines.map((item, idx) => ({
+          id: `call-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          speaker: item.speaker,
+          time: now,
+          line: item.line,
+          highlight: item.highlight,
+        }));
+        return [...additions, ...prev.map((p) => ({ ...p, highlight: false }))].slice(0, 8);
+      });
+    }
+  }
+
+  function handleSelectStation(station: StationId) {
+    setSelectedStation(station);
+    const meta = CAMPUS_STATIONS.find((s) => s.id === station);
+    if (meta) {
+      setDirective((prev) => ({
+        ...prev,
+        seq: prev.seq + 1,
+        kind: 'visit',
+        station,
+        headline: `Walking to ${meta.label}`,
       }));
-      return [...nextEntries, ...prev.map((p) => ({ ...p, highlight: false }))].slice(0, 7);
-    });
+    }
   }
 
   function updateTarget(id: string, updater: (t: TargetItem) => TargetItem) {
@@ -143,10 +252,10 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
 
   function handleRunMockScout() {
     if (slotsFull) {
-      triggerStage('idle', 'BOARD FULL // 10/10 SLOTS', [
+      dispatchCampus('idle', 'targets', 'Board full at 10/10 slots', [
         {
           speaker: 'Scout',
-          line: 'Board at 10/10 cap. Lock in or Dodge a target to open a slot.',
+          line: 'Board is at 10/10 slots. Lock in or Dodge a target to free space.',
           highlight: true,
         },
       ]);
@@ -205,19 +314,28 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     setLogs((prev) => [sentinelLog, scoutLog, ...prev]);
     setMockScoutIndex((i) => i + 1);
 
-    triggerStage('scout_run', `${code} // RATING ${nextMock.matchRating} (${rarity.toUpperCase()})`, [
-      {
-        speaker: 'Sentinel',
-        line: `${code} scored ${nextMock.matchRating} (${rarity}). ${
-          nextMock.matchRating >= 80 ? 'Strong Lock in.' : nextMock.matchRating < 70 ? 'Suggest Dodge.' : 'Review fit.'
-        }`,
-        highlight: true,
-      },
-      {
-        speaker: 'Scout',
-        line: `Target spotted: ${nextMock.company} (${nextSpotted}/${MAX_SPOTTED_SLOTS}). Passing to Sentinel.`,
-      },
-    ]);
+    dispatchCampus(
+      'scout_run',
+      'targets',
+      `Scout spotted ${nextMock.company} — Sentinel rated ${nextMock.matchRating}`,
+      [
+        {
+          speaker: 'Sentinel',
+          line: `${code} scored ${nextMock.matchRating} (${rarity}). ${
+            nextMock.matchRating >= 80
+              ? 'Worth a Lock in.'
+              : nextMock.matchRating < 70
+                ? 'Recommend Dodge.'
+                : 'Review fit.'
+          }`,
+          highlight: true,
+        },
+        {
+          speaker: 'Scout',
+          line: `Target spotted: ${nextMock.company} (${nextSpotted}/${MAX_SPOTTED_SLOTS}). Walking to Sentinel.`,
+        },
+      ],
+    );
   }
 
   function handleLockIn(id: string) {
@@ -226,15 +344,15 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     const now = formatTimeStamp();
     updateTarget(id, (t) => ({ ...t, status: 'locked_in', updatedAt: now }));
 
-    triggerStage('lock_in', `${target.code} // LOCK IN`, [
+    dispatchCampus('lock_in', 'targets', `${target.code} locked in`, [
       {
         speaker: 'Sentinel',
-        line: `${target.code} (${target.company}) locked in. Ready for Match played.`,
+        line: `${target.code} (${target.company}) set to Lock in. Ready for Match played.`,
         highlight: true,
       },
       {
         speaker: 'Scout',
-        line: `Slot cleared (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}). Standing by.`,
+        line: `Slot opened (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}).`,
       },
     ]);
   }
@@ -245,10 +363,10 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     const now = formatTimeStamp();
     updateTarget(id, (t) => ({ ...t, status: 'dodged', anchorHold: false, updatedAt: now }));
 
-    triggerStage('dodge', `${target.code} // DODGED`, [
+    dispatchCampus('dodge', 'targets', `${target.code} dodged`, [
       {
         speaker: 'Scout',
-        line: `${target.code} dodged. Board now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
+        line: `${target.code} dodged. Slots now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
         highlight: true,
       },
     ]);
@@ -260,10 +378,10 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     const now = formatTimeStamp();
     updateTarget(id, (t) => ({ ...t, anchorHold: false, updatedAt: now }));
 
-    triggerStage('anchor_halt', `${target.code} // HALT RELEASED`, [
+    dispatchCampus('anchor_halt', 'comms', `Anchor halt released on ${target.code}`, [
       {
         speaker: 'Sentinel',
-        line: `Anchor halt cleared on ${target.code}. Go ahead with Match played.`,
+        line: `Anchor halt cleared on ${target.code}. Ready for Match played.`,
         highlight: true,
       },
     ]);
@@ -281,10 +399,6 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       updatedAt: now,
     }));
 
-    const hitQuest =
-      progress.weeklyMatchesPlayed < progress.weeklyQuestTarget &&
-      progress.weeklyMatchesPlayed + 1 >= progress.weeklyQuestTarget;
-
     setProgress((prev) => {
       const nextWeekly = prev.weeklyMatchesPlayed + 1;
       const crossed =
@@ -298,12 +412,10 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       };
     });
 
-    triggerStage('match_played', `${target.code} // MATCH PLAYED (+10 XP)`, [
+    dispatchCampus('match_played', 'comms', `${target.code} logged as Match played (+10 XP)`, [
       {
         speaker: 'Sentinel',
-        line: hitQuest
-          ? `${target.code} Match played (+10 XP). Weekly quest hit, streak extended.`
-          : `${target.code} Match played (+10 XP). Watching reply window.`,
+        line: `${target.code} Match played (+10 XP). Tracking reply window.`,
         highlight: true,
       },
     ]);
@@ -326,10 +438,10 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       pingsLogged: prev.pingsLogged + 1,
     }));
 
-    triggerStage('ping_sent', `${target.code} // PING SENT (+5 XP)`, [
+    dispatchCampus('ping_sent', 'comms', `Ping sent on ${target.code} (+5 XP)`, [
       {
         speaker: 'Sentinel',
-        line: `Ping sent on ${target.code} (${target.company}). +5 XP logged.`,
+        line: `Ping sent to ${target.company}. +5 XP logged.`,
         highlight: true,
       },
     ]);
@@ -346,10 +458,10 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       updatedAt: now,
     }));
 
-    triggerStage('gone_dark', `${target.code} // GONE DARK`, [
+    dispatchCampus('gone_dark', 'comms', `${target.code} marked Gone dark`, [
       {
         speaker: 'Scout',
-        line: `${target.code} marked Gone dark (14d+ silent). Queued in Comms.`,
+        line: `${target.code} marked Gone dark (14d+ silent). Sent to Comms Post.`,
         highlight: true,
       },
     ]);
@@ -371,15 +483,15 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       clutchRoundsLogged: prev.clutchRoundsLogged + 1,
     }));
 
-    triggerStage('clutch_round', `${target.code} // CLUTCH ROUND (+50 XP)`, [
+    dispatchCampus('clutch_round', 'rank', `Clutch round on ${target.company} (+50 XP)`, [
       {
         speaker: 'Sentinel',
-        line: `Clutch round active on ${target.company}. +50 XP added.`,
+        line: `Clutch round logged for ${target.company}. +50 XP added at Rank Hall.`,
         highlight: true,
       },
       {
         speaker: 'Scout',
-        line: `High-value thread. Keeping board focused.`,
+        line: `Nice. Keeping the outpost focused.`,
       },
     ]);
   }
@@ -409,20 +521,21 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       };
     });
 
-    triggerStage(
+    dispatchCampus(
       'round_lost',
-      forged ? `${target.code} // ARMOR BADGE FORGED` : `${target.code} // ROUND LOST (+5 XP)`,
+      'rank',
+      forged ? 'Rejection Armor badge forged (10/10 shards)' : `Round lost (+5 XP, +1 shard)`,
       [
         {
           speaker: 'Sentinel',
           line: forged
-            ? `Round lost (+5 XP, 10/10 shards). Rejection Armor badge forged.`
-            : `Round lost on ${target.code}. +5 XP and +1 armor shard (${nextShards % 10}/10).`,
+            ? `10/10 armor shards reached. Rejection Armor badge forged.`
+            : `Round lost logged (+5 XP, +1 armor shard: ${nextShards % 10}/10).`,
           highlight: true,
         },
         {
           speaker: 'Scout',
-          line: `Logged and cleared. Next target ready.`,
+          line: `Cleared. Ready for the next target.`,
         },
       ],
     );
@@ -435,179 +548,308 @@ function HudWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     updateTarget(id, (t) => ({ ...t, status: 'match_won', updatedAt: now }));
     setProgress((prev) => ({ ...prev, seasonComplete: true }));
 
-    triggerStage('match_won', `${target.code} // MATCH WON, SEASON COMPLETE`, [
+    dispatchCampus('match_won', 'rank', `Match won, season complete (${target.company})`, [
       {
         speaker: 'Sentinel',
-        line: `Match won, season complete on ${target.company}.`,
+        line: `Match won, season complete at ${target.company}.`,
         highlight: true,
       },
       {
         speaker: 'Scout',
-        line: `Stand down confirmed. Pipeline complete.`,
+        line: `Outpost standing down. Well played.`,
       },
     ]);
   }
 
   function handleUpdateWeeklyQuestTarget(targetNum: number) {
     setProgress((prev) => ({ ...prev, weeklyQuestTarget: targetNum }));
-    triggerStage('idle', `WEEKLY QUEST // ${targetNum} MATCHES`, [
+    dispatchCampus('idle', 'rank', `Weekly quest set to ${targetNum}/wk`, [
       {
         speaker: 'Sentinel',
-        line: `Weekly quest target updated to ${targetNum} Match played.`,
+        line: `Weekly quest target updated to ${targetNum} Match played entries.`,
         highlight: true,
       },
     ]);
   }
 
+  const drawerMeta = selectedStation ? DRAWER_COPY[selectedStation] : null;
+  const lockedAgent = selectedStation
+    ? SQUAD_AGENTS.find((a) => a.id === selectedStation && !a.liveInV1)
+    : undefined;
+
   return (
-    <div className="hud-app">
-      <header className="topbar">
-        <div className="topbar-left">
-          <div className="brand">
-            <span className="brand-mark">
-              <IconRankupMark size={18} />
+    <div className={`campus-shell ${nightMode ? 'campus-shell--night' : ''}`}>
+      <DioramaCampus
+        selectedStation={selectedStation}
+        onSelectStation={handleSelectStation}
+        nightMode={nightMode}
+        zoomCommand={zoomCommand}
+        directive={directive}
+        spottedCount={spottedCount}
+        commsCount={commsItems.length}
+        logCount={logs.length}
+      />
+
+      {/* Top-Left Brand + Rank Pill */}
+      <div className="hud-top-left">
+        <button
+          type="button"
+          className="brand-pill"
+          onClick={() => handleSelectStation('rank')}
+          title="Open Rank Hall"
+        >
+          <span className="brand-icon-wrap">
+            <IconRankupMark size={14} />
+          </span>
+          <span className="brand-word">Rankup</span>
+          <span className="brand-sub tabular">
+            {rankInfo.current.name} · {progress.xp} XP
+          </span>
+        </button>
+      </div>
+
+      {/* Top-Right Floating Nav Pill + Day/Night + Sign Out */}
+      <div className="hud-top-right">
+        <nav className="hud-pill" aria-label="Campus stations">
+          <button
+            type="button"
+            className={`nav-pill-btn ${selectedStation === 'targets' ? 'nav-pill-btn--active' : ''}`}
+            onClick={() => handleSelectStation('targets')}
+          >
+            Targets
+            <span className="nav-count tabular">
+              {spottedCount}/{MAX_SPOTTED_SLOTS}
             </span>
-            <span className="brand-title">RANKUP</span>
-          </div>
+          </button>
+          <button
+            type="button"
+            className={`nav-pill-btn ${selectedStation === 'squad' ? 'nav-pill-btn--active' : ''}`}
+            onClick={() => handleSelectStation('squad')}
+          >
+            Squad
+            <span className="nav-count tabular">2/8</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-pill-btn ${selectedStation === 'rank' ? 'nav-pill-btn--active' : ''}`}
+            onClick={() => handleSelectStation('rank')}
+          >
+            Rank
+            <span className="nav-count tabular">L{level}</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-pill-btn ${selectedStation === 'comms' ? 'nav-pill-btn--active' : ''}`}
+            onClick={() => handleSelectStation('comms')}
+          >
+            Comms
+            <span
+              className={`nav-count tabular ${
+                commsItems.length > 0 ? 'nav-count--accent' : ''
+              }`}
+            >
+              {commsItems.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`nav-pill-btn ${selectedStation === 'log' ? 'nav-pill-btn--active' : ''}`}
+            onClick={() => handleSelectStation('log')}
+          >
+            Log
+          </button>
+        </nav>
 
-          <nav className="topnav" aria-label="HUD navigation">
-            <button
-              type="button"
-              className={`topnav-btn ${screen === 'targets' ? 'topnav-btn--active' : ''}`}
-              onClick={() => setScreen('targets')}
-            >
-              Targets
-              <span className="topnav-count tabular">
-                {spottedCount}/{MAX_SPOTTED_SLOTS}
-              </span>
-            </button>
-            <button
-              type="button"
-              className={`topnav-btn ${screen === 'squad' ? 'topnav-btn--active' : ''}`}
-              onClick={() => setScreen('squad')}
-            >
-              Squad
-              <span className="topnav-count tabular">2/8</span>
-            </button>
-            <button
-              type="button"
-              className={`topnav-btn ${screen === 'rank' ? 'topnav-btn--active' : ''}`}
-              onClick={() => setScreen('rank')}
-            >
-              Rank
-              <span className="topnav-count tabular">L{level}</span>
-            </button>
-            <button
-              type="button"
-              className={`topnav-btn ${screen === 'comms' ? 'topnav-btn--active' : ''}`}
-              onClick={() => setScreen('comms')}
-            >
-              Comms
-              <span
-                className={`topnav-count tabular ${
-                  commsItems.length > 0 ? 'topnav-count--accent' : ''
-                }`}
-              >
-                {commsItems.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              className={`topnav-btn ${screen === 'log' ? 'topnav-btn--active' : ''}`}
-              onClick={() => setScreen('log')}
-            >
-              Log
-              <span className="topnav-count tabular">{logs.length}</span>
-            </button>
-          </nav>
-        </div>
+        <button
+          type="button"
+          className={`round-hud-btn ${nightMode ? 'round-hud-btn--dark' : ''}`}
+          onClick={() => setNightMode((n) => !n)}
+          aria-label={nightMode ? 'Switch to day mode' : 'Switch to night mode'}
+          title={nightMode ? 'Switch to day' : 'Switch to night'}
+        >
+          {nightMode ? <IconSun size={16} /> : <IconMoon size={16} />}
+        </button>
 
-        <div className="topbar-right tabular">
-          <div className="hud-stat">
-            <span className="hud-stat-label">Rank</span>
-            <span className="hud-stat-val hud-stat-val--accent">{rankInfo.current.name}</span>
-          </div>
+        <button
+          type="button"
+          className="btn btn--sm"
+          style={{ boxShadow: 'var(--shadow-hud)', border: 0 }}
+          onClick={onSignOut}
+        >
+          Sign out
+        </button>
+      </div>
 
-          <div className="hud-stat">
-            <span className="hud-stat-val">{progress.xp}</span>
-            <span className="hud-stat-label">XP</span>
-            <div className="xp-mini" aria-label={`Rank progress ${rankInfo.progressPct}%`}>
-              <div className="xp-mini-fill" style={{ width: `${rankInfo.progressPct}%` }} />
+      {/* Bottom-Left Live Squad Radio Pill */}
+      <div className="radio-dock">
+        {radioOpen && (
+          <div className="radio-popover" role="log" aria-live="polite">
+            <div className="section-label" style={{ marginTop: 0 }}>
+              <span>Squad Radio</span>
+              <span>Scout + Sentinel</span>
             </div>
+            {callouts.map((c) => (
+              <div key={c.id} className="radio-entry">
+                <div className="radio-head">
+                  <span
+                    className={
+                      c.speaker === 'Scout' ? 'radio-speaker--scout' : 'radio-speaker--sentinel'
+                    }
+                  >
+                    {c.speaker}
+                  </span>
+                  <span style={{ color: 'var(--ink-muted)' }}>{c.time}</span>
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-body)' }}>{c.line}</div>
+              </div>
+            ))}
           </div>
+        )}
 
-          <div className="hud-stat">
-            <span className="hud-stat-label">Quest</span>
-            <span className="hud-stat-val">
-              {progress.weeklyMatchesPlayed}/{progress.weeklyQuestTarget}
-            </span>
-          </div>
+        <button
+          type="button"
+          className="radio-pill"
+          onClick={() => setRadioOpen((open) => !open)}
+        >
+          <span className="live-dot" />
+          <span className="radio-pill-text">{directive.headline}</span>
+        </button>
+      </div>
 
-          <div className="hud-stat">
-            <span className="hud-stat-label">Shards</span>
-            <span className="hud-stat-val">
-              {shardsInSet}/{SHARDS_PER_ARMOR_BADGE}
-            </span>
-          </div>
-
-          <button type="button" className="btn btn--quiet btn--sm" onClick={onSignOut}>
-            Sign out
+      {/* Right-Edge Zoom Controls (visible when drawer is closed, or stacked neatly) */}
+      {!selectedStation && (
+        <div className="zoom-stack" aria-label="Map zoom controls">
+          <button
+            type="button"
+            className="round-hud-btn"
+            aria-label="Zoom in"
+            onClick={() => setZoomCommand((z) => ({ seq: z.seq + 1, delta: 0.18 }))}
+          >
+            <IconPlus size={16} />
+          </button>
+          <button
+            type="button"
+            className="round-hud-btn"
+            aria-label="Zoom out"
+            onClick={() => setZoomCommand((z) => ({ seq: z.seq + 1, delta: -0.18 }))}
+          >
+            <IconMinus size={16} />
+          </button>
+          <button
+            type="button"
+            className="round-hud-btn"
+            aria-label="Reset camera view"
+            onClick={() => setZoomCommand((z) => ({ seq: z.seq + 1, delta: 0, reset: true }))}
+          >
+            <IconCenter size={16} />
           </button>
         </div>
-      </header>
+      )}
 
-      <div className="workspace">
-        <main className="stage-column">
-          {screen === 'targets' && (
-            <TargetBoardScreen
-              targets={targets}
-              canRunMockScout={canRunMockScout}
-              slotsFull={slotsFull}
-              onRunMockScout={handleRunMockScout}
-              onLockIn={handleLockIn}
-              onDodge={handleDodge}
-              onClearAnchorHalt={handleClearAnchorHalt}
-              onLogMatchPlayed={handleLogMatchPlayed}
-              onLogPingSent={handleLogPingSent}
-              onMarkGoneDark={handleMarkGoneDark}
-              onLogClutchRound={handleLogClutchRound}
-              onLogRoundLost={handleLogRoundLost}
-              onLogMatchWon={handleLogMatchWon}
-            />
-          )}
+      {/* Right-Hand Slide-Over Editorial Detail Drawer */}
+      {selectedStation && drawerMeta && (
+        <aside className="station-drawer" aria-label={drawerMeta.title}>
+          <div className="drawer-header">
+            <div>
+              <div className="drawer-kicker">{drawerMeta.kicker}</div>
+              <h1 className="drawer-title">{drawerMeta.title}</h1>
+              <p className="drawer-sub">{drawerMeta.subtitle}</p>
+            </div>
+            <button
+              type="button"
+              className="drawer-close"
+              onClick={() => setSelectedStation(null)}
+              aria-label="Close station panel"
+            >
+              <IconClose size={15} />
+            </button>
+          </div>
 
-          {screen === 'squad' && (
-            <SquadScreen
-              logs={logs}
-              canRunMockScout={canRunMockScout}
-              slotsFull={slotsFull}
-              onRunMockScout={handleRunMockScout}
-            />
-          )}
+          <div className="drawer-body">
+            {selectedStation === 'targets' && (
+              <TargetBoardScreen
+                targets={targets}
+                canRunMockScout={canRunMockScout}
+                slotsFull={slotsFull}
+                onRunMockScout={handleRunMockScout}
+                onLockIn={handleLockIn}
+                onDodge={handleDodge}
+                onClearAnchorHalt={handleClearAnchorHalt}
+                onLogMatchPlayed={handleLogMatchPlayed}
+                onLogPingSent={handleLogPingSent}
+                onMarkGoneDark={handleMarkGoneDark}
+                onLogClutchRound={handleLogClutchRound}
+                onLogRoundLost={handleLogRoundLost}
+                onLogMatchWon={handleLogMatchWon}
+              />
+            )}
 
-          {screen === 'rank' && (
-            <RankScreen
-              progress={progress}
-              onUpdateWeeklyQuestTarget={handleUpdateWeeklyQuestTarget}
-            />
-          )}
+            {selectedStation === 'squad' && (
+              <SquadScreen
+                logs={logs}
+                canRunMockScout={canRunMockScout}
+                slotsFull={slotsFull}
+                onRunMockScout={handleRunMockScout}
+                onFocusStation={handleSelectStation}
+              />
+            )}
 
-          {screen === 'comms' && (
-            <CommsScreen
-              items={commsItems}
-              onLockIn={handleLockIn}
-              onDodge={handleDodge}
-              onClearAnchorHalt={handleClearAnchorHalt}
-              onLogPingSent={handleLogPingSent}
-              onLogRoundLost={handleLogRoundLost}
-            />
-          )}
+            {selectedStation === 'rank' && (
+              <RankScreen
+                progress={progress}
+                onUpdateWeeklyQuestTarget={handleUpdateWeeklyQuestTarget}
+              />
+            )}
 
-          {screen === 'log' && <MatchLogScreen logs={logs} />}
-        </main>
+            {selectedStation === 'comms' && (
+              <CommsScreen
+                items={commsItems}
+                onLockIn={handleLockIn}
+                onDodge={handleDodge}
+                onClearAnchorHalt={handleClearAnchorHalt}
+                onLogPingSent={handleLogPingSent}
+                onLogRoundLost={handleLogRoundLost}
+              />
+            )}
 
-        <SquadStage stage={stage} callouts={callouts} spottedCount={spottedCount} />
-      </div>
+            {selectedStation === 'log' && <MatchLogScreen logs={logs} />}
+
+            {drawerMeta.locked && lockedAgent && (
+              <div className="locked-card-box">
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: 'var(--ink-muted)',
+                    marginBottom: 8,
+                  }}
+                >
+                  <IconLock size={13} />
+                  Coming in v2
+                </div>
+                <div className="item-company">
+                  {lockedAgent.name} — {lockedAgent.role}
+                </div>
+                <p className="item-note">
+                  This workstation plot is reserved on your campus. In v1, only Scout and Sentinel are active.
+                </p>
+                <div className="item-actions">
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--sm"
+                    onClick={() => handleSelectStation('targets')}
+                  >
+                    Walk to Scout Outpost
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

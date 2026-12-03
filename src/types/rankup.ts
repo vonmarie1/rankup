@@ -1,5 +1,15 @@
 export type ScreenId = 'targets' | 'squad' | 'rank' | 'comms' | 'log';
 
+export type LockedStationId =
+  | 'support'
+  | 'checker'
+  | 'anchor'
+  | 'entry'
+  | 'intel'
+  | 'squad_leader';
+
+export type StationId = ScreenId | LockedStationId;
+
 export type RarityTier = 'Common' | 'Rare' | 'Epic' | 'Legendary';
 
 export type TargetStatus =
@@ -100,6 +110,7 @@ export interface CommsItem {
 
 export type StageActionKind =
   | 'idle'
+  | 'visit'
   | 'scout_run'
   | 'lock_in'
   | 'dodge'
@@ -111,12 +122,13 @@ export type StageActionKind =
   | 'anchor_halt'
   | 'match_won';
 
-export interface StageState {
+export interface CampusDirective {
   seq: number;
   kind: StageActionKind;
+  station: StationId;
   headline: string;
-  targetCode?: string;
-  rating?: number;
+  scoutLine?: string;
+  sentinelLine?: string;
 }
 
 export interface SquadCallout {

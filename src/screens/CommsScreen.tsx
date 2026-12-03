@@ -18,94 +18,83 @@ export function CommsScreen({
   onLogPingSent,
   onLogRoundLost,
 }: CommsScreenProps) {
+  if (items.length === 0) {
+    return <div className="empty-note">Comms clear. Nothing waiting on you right now.</div>;
+  }
+
   return (
-    <section>
-      <div className="view-bar">
-        <span className="mono muted">COMMS // {items.length} ITEMS WAITING ON YOU</span>
-      </div>
+    <div className="card-stack">
+      {items.map((item) => (
+        <article
+          key={item.id}
+          className={`item-card ${item.urgent ? 'item-card--legendary' : ''}`}
+        >
+          <div className="item-meta" style={{ marginTop: 0, marginBottom: 6 }}>
+            <span className={`status-tag ${item.urgent ? 'status-tag--warn' : ''}`}>
+              {item.label}
+            </span>
+            <span>{item.targetCode}</span>
+          </div>
 
-      {items.length === 0 ? (
-        <div className="empty-state">Comms clear.</div>
-      ) : (
-        <div className="row-list">
-          {items.map((item) => (
-            <article
-              key={item.id}
-              className={`target-row ${item.urgent ? 'target-row--legendary' : ''}`}
-            >
-              <div className="target-row-main" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }}>
-                <div>
-                  <div className="target-sub" style={{ marginTop: 0, marginBottom: 4 }}>
-                    <span className={item.urgent ? 'status-word--accent' : 'status-word'}>
-                      {item.label}
-                    </span>
-                    <span>{item.targetCode}</span>
-                  </div>
-                  <div className="target-company-name">{item.title}</div>
-                  <div className="target-role-name" style={{ marginTop: 3 }}>
-                    {item.detail}
-                  </div>
-                </div>
+          <div className="item-company">{item.title}</div>
+          <p className="item-note">{item.detail}</p>
 
-                <div className="row-actions">
-                  {item.kind === 'anchor_halt' && (
-                    <button
-                      type="button"
-                      className="btn btn--accent btn--sm"
-                      onClick={() => onClearAnchorHalt(item.targetId)}
-                    >
-                      <IconHalt size={12} />
-                      Release Anchor halt
-                    </button>
-                  )}
+          <div className="item-actions">
+            {item.kind === 'anchor_halt' && (
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() => onClearAnchorHalt(item.targetId)}
+              >
+                <IconHalt size={12} />
+                Release Anchor halt
+              </button>
+            )}
 
-                  {item.kind === 'gone_dark' && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn--quiet btn--sm"
-                        onClick={() => onLogRoundLost(item.targetId)}
-                      >
-                        <IconShield size={12} />
-                        Round lost
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--accent btn--sm"
-                        onClick={() => onLogPingSent(item.targetId)}
-                      >
-                        <IconPing size={12} />
-                        Ping sent +5
-                      </button>
-                    </>
-                  )}
+            {item.kind === 'gone_dark' && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--accent btn--sm"
+                  onClick={() => onLogPingSent(item.targetId)}
+                >
+                  <IconPing size={12} />
+                  Ping sent (+5 XP)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => onLogRoundLost(item.targetId)}
+                >
+                  <IconShield size={12} />
+                  Round lost
+                </button>
+              </>
+            )}
 
-                  {item.kind === 'decision' && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn--quiet btn--sm"
-                        onClick={() => onDodge(item.targetId)}
-                      >
-                        <IconClose size={12} />
-                        Dodge
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--accent btn--sm"
-                        onClick={() => onLockIn(item.targetId)}
-                      >
-                        <IconCheck size={12} />
-                        Lock in
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
+            {item.kind === 'decision' && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => onLockIn(item.targetId)}
+                >
+                  <IconCheck size={12} />
+                  Lock in
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => onDodge(item.targetId)}
+                >
+                  <IconClose size={12} />
+                  Dodge
+                </button>
+              </>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
   );
 }

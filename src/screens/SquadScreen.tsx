@@ -1,6 +1,6 @@
 import { AgentGlyph, IconLock, IconTarget } from '../components/Icons';
 import { SQUAD_AGENTS } from '../data/mockData';
-import type { MatchLogEntry } from '../types/rankup';
+import type { MatchLogEntry, StationId } from '../types/rankup';
 import { formatCostUsd, getAgentStatsFromLog } from '../utils/gameLogic';
 
 interface SquadScreenProps {
@@ -8,6 +8,7 @@ interface SquadScreenProps {
   canRunMockScout: boolean;
   slotsFull: boolean;
   onRunMockScout: () => void;
+  onFocusStation: (station: StationId) => void;
 }
 
 export function SquadScreen({
@@ -15,79 +16,83 @@ export function SquadScreen({
   canRunMockScout,
   slotsFull,
   onRunMockScout,
+  onFocusStation,
 }: SquadScreenProps) {
   const liveAgents = SQUAD_AGENTS.filter((a) => a.liveInV1);
   const lockedAgents = SQUAD_AGENTS.filter((a) => !a.liveInV1);
 
   return (
-    <section>
-      <div className="view-bar">
-        <span className="mono muted">V1 LIVE SQUAD // 2 ONLINE · 6 LOCKED</span>
-        <button
-          type="button"
-          className="btn btn--accent btn--sm"
-          onClick={onRunMockScout}
-          disabled={!canRunMockScout || slotsFull}
-        >
-          <IconTarget size={14} />
-          {slotsFull ? 'Board Full (10/10)' : canRunMockScout ? 'Scout Run' : 'No New Jobs'}
-        </button>
+    <div>
+      <div className="section-label">
+        <span>Live in v1</span>
+        <span>2 online</span>
       </div>
 
-      <div className="squad-live-grid">
+      <div className="card-stack">
         {liveAgents.map((agent) => {
           const stats = getAgentStatsFromLog(agent.id, logs);
           return (
-            <article key={agent.id} className="squad-live-card">
-              <div className="squad-card-top">
-                <div className="squad-identity">
-                  <div className="squad-icon">
-                    <AgentGlyph agentId={agent.id} size={18} />
-                  </div>
+            <article key={agent.id} className="item-card">
+              <div className="item-top">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span className="pin-dot pin-dot--accent" style={{ width: 32, height: 32 }}>
+                    <AgentGlyph agentId={agent.id} size={16} />
+                  </span>
                   <div>
-                    <h2 className="squad-name">{agent.name}</h2>
-                    <div className="squad-role">{agent.role}</div>
+                    <div className="item-company">{agent.name}</div>
+                    <div className="item-role">{agent.role}</div>
                   </div>
                 </div>
-                <span className="mono status-word--accent">LIVE</span>
+                <span className="status-tag status-tag--accent">Live</span>
               </div>
 
-              <div className="squad-metrics tabular">
-                <div>
-                  <div className="squad-metric-val">{stats.runs}</div>
-                  <div className="mono muted">RUNS</div>
-                </div>
-                <div>
-                  <div className="squad-metric-val">{formatCostUsd(stats.totalCostUsd)}</div>
-                  <div className="mono muted">COST</div>
-                </div>
-                <div>
-                  <div className="mono" style={{ paddingTop: 6 }}>
-                    {agent.model}
-                  </div>
-                  <div className="mono muted">MODEL</div>
-                </div>
+              <div className="item-meta tabular" style={{ marginTop: 10 }}>
+                <span>Runs: {stats.runs}</span>
+                <span>Cost: {formatCostUsd(stats.totalCostUsd)}</span>
+                <span>Model: {agent.model}</span>
               </div>
+
+              {agent.id === 'scout' && (
+                <div className="item-actions">
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--sm"
+                    onClick={onRunMockScout}
+                    disabled={!canRunMockScout || slotsFull}
+                  >
+                    <IconTarget size={13} />
+                    {slotsFull ? 'Board Full (10/10)' : canRunMockScout ? 'Scout Run' : 'Queue Empty'}
+                  </button>
+                </div>
+              )}
             </article>
           );
         })}
       </div>
 
-      <div className="mono muted" style={{ marginBottom: 10 }}>
-        LOCKED // COMING IN V2
+      <div className="section-label">
+        <span>Locked plots</span>
+        <span>Coming in v2</span>
       </div>
 
-      <div className="squad-locked-grid">
+      <div>
         {lockedAgents.map((agent) => (
-          <div key={agent.id} className="squad-locked-card">
+          <div key={agent.id} className="spec-row">
             <div>
-              <div className="squad-locked-name">{agent.name}</div>
-              <div className="mono muted">{agent.role} · Coming in v2</div>
+              <div style={{ fontWeight: 600 }}>{agent.name}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{agent.role}</div>
             </div>
-            <IconLock size={14} />
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => onFocusStation(agent.id as StationId)}
+            >
+              <IconLock size={11} />
+              Coming in v2
+            </button>
           </div>
         ))}
       </div>
-    </section>
+    </div>
   );
 }

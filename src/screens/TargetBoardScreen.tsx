@@ -54,7 +54,6 @@ export function TargetBoardScreen({
 }: TargetBoardScreenProps) {
   const [tab, setTab] = useState<BoardTab>('spotted');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('All');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const spotted = targets.filter((t) => t.status === 'target_spotted');
   const active = targets.filter((t) =>
@@ -70,77 +69,71 @@ export function TargetBoardScreen({
   );
 
   return (
-    <section>
-      <div className="view-bar">
-        <div className="view-tabs" role="tablist" aria-label="Target board tabs">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'spotted'}
-            className={`view-tab ${tab === 'spotted' ? 'view-tab--active' : ''}`}
-            onClick={() => setTab('spotted')}
-          >
-            Target spotted ({spotted.length}/{MAX_SPOTTED_SLOTS})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'active'}
-            className={`view-tab ${tab === 'active' ? 'view-tab--active' : ''}`}
-            onClick={() => setTab('active')}
-          >
-            Active ({active.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'closed'}
-            className={`view-tab ${tab === 'closed' ? 'view-tab--active' : ''}`}
-            onClick={() => setTab('closed')}
-          >
-            Closed ({closed.length})
-          </button>
-        </div>
-
-        <div className="view-controls">
-          <div className="slot-meter" title="Max 10 Target spotted slots at once">
-            <div className="slot-pips" aria-hidden="true">
-              {Array.from({ length: MAX_SPOTTED_SLOTS }).map((_, idx) => (
-                <span
-                  key={idx}
-                  className={`slot-pip ${
-                    idx < spotted.length
-                      ? slotsFull
-                        ? 'slot-pip--full'
-                        : 'slot-pip--used'
-                      : ''
-                  }`}
-                />
-              ))}
-            </div>
-            <span className="mono muted tabular">
-              {spotted.length}/{MAX_SPOTTED_SLOTS}
-            </span>
+    <div>
+      <div className="slot-strip tabular">
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 600 }}>
+            Board slots ({spotted.length}/{MAX_SPOTTED_SLOTS})
           </div>
-
-          <button
-            type="button"
-            className="btn btn--accent btn--sm"
-            onClick={onRunMockScout}
-            disabled={!canRunMockScout || slotsFull}
-          >
-            <IconTarget size={14} />
-            {slotsFull ? 'Board Full (10/10)' : canRunMockScout ? 'Scout Run' : 'No New Jobs'}
-          </button>
+          <div className="slot-pips" style={{ marginTop: 5 }} aria-hidden="true">
+            {Array.from({ length: MAX_SPOTTED_SLOTS }).map((_, idx) => (
+              <span
+                key={idx}
+                className={`slot-pip ${
+                  idx < spotted.length ? (slotsFull ? 'slot-pip--full' : 'slot-pip--used') : ''
+                }`}
+              />
+            ))}
+          </div>
         </div>
+
+        <button
+          type="button"
+          className="btn btn--accent btn--sm"
+          onClick={onRunMockScout}
+          disabled={!canRunMockScout || slotsFull}
+        >
+          <IconTarget size={13} />
+          {slotsFull ? 'Full 10/10' : canRunMockScout ? 'Scout Run' : 'Queue Empty'}
+        </button>
       </div>
 
-      <div className="filter-bar" aria-label="Filter by rarity">
+      <div className="pill-tabs" role="tablist" aria-label="Target board views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'spotted'}
+          className={`pill-tab ${tab === 'spotted' ? 'pill-tab--active' : ''}`}
+          onClick={() => setTab('spotted')}
+        >
+          Target spotted ({spotted.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'active'}
+          className={`pill-tab ${tab === 'active' ? 'pill-tab--active' : ''}`}
+          onClick={() => setTab('active')}
+        >
+          Active ({active.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'closed'}
+          className={`pill-tab ${tab === 'closed' ? 'pill-tab--active' : ''}`}
+          onClick={() => setTab('closed')}
+        >
+          Closed ({closed.length})
+        </button>
+      </div>
+
+      <div className="chip-row" aria-label="Filter by rarity">
         {RARITIES.map((item) => (
           <button
             key={item.value}
             type="button"
-            className={`filter-chip ${rarityFilter === item.value ? 'filter-chip--active' : ''}`}
+            className={`soft-chip ${rarityFilter === item.value ? 'soft-chip--active' : ''}`}
             onClick={() => setRarityFilter(item.value)}
           >
             {item.label}
@@ -149,180 +142,164 @@ export function TargetBoardScreen({
       </div>
 
       {visible.length === 0 ? (
-        <div className="empty-state">No targets in this view.</div>
+        <div className="empty-note">No targets in this view.</div>
       ) : (
-        <div className="row-list">
+        <div className="card-stack">
           {visible.map((target) => {
             const rarity = getRarity(target.matchRating);
             const isLegendary = rarity === 'Legendary';
             const isEpic = rarity === 'Epic';
-            const isExpanded = expandedId === target.id;
 
             return (
               <article
                 key={target.id}
-                className={`target-row ${
-                  isLegendary ? 'target-row--legendary' : isEpic ? 'target-row--epic' : ''
-                }`}
+                className={`item-card ${isLegendary ? 'item-card--legendary' : ''}`}
               >
-                <div className="target-row-main">
-                  <div className="rating-col tabular" title="Match rating">
-                    <div className={`rating-big ${isLegendary ? 'rating-big--legendary' : ''}`}>
-                      {target.matchRating}
-                    </div>
-                    <div
-                      className={`rating-rarity ${
-                        isLegendary
-                          ? 'rating-rarity--legendary'
-                          : isEpic
-                            ? 'rating-rarity--epic'
-                            : ''
-                      }`}
-                    >
-                      {rarity}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="target-info-btn"
-                    onClick={() => setExpandedId(isExpanded ? null : target.id)}
-                    aria-expanded={isExpanded}
-                  >
-                    <div className="target-headline">
-                      <span className="target-company-name">{target.company}</span>
-                      <span className="target-role-name">{target.role}</span>
-                    </div>
-                    <div className="target-sub">
+                <div className="item-top">
+                  <div>
+                    <div className="item-company">{target.company}</div>
+                    <div className="item-role">{target.role}</div>
+                    <div className="item-meta">
                       <span>{target.code}</span>
                       <span>{target.location}</span>
                       <span
-                        className={`status-word ${
-                          target.anchorHold || target.status === 'clutch_round'
-                            ? 'status-word--accent'
-                            : ''
+                        className={`status-tag ${
+                          target.anchorHold
+                            ? 'status-tag--warn'
+                            : target.status === 'clutch_round'
+                              ? 'status-tag--accent'
+                              : ''
                         }`}
                       >
                         {target.anchorHold ? 'Anchor halt' : getStatusLabel(target.status)}
                       </span>
                     </div>
-                  </button>
+                  </div>
 
-                  <div className="row-actions">
-                    {target.status === 'target_spotted' && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn--quiet btn--sm"
-                          onClick={() => onDodge(target.id)}
-                        >
-                          <IconClose size={12} />
-                          Dodge
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--accent btn--sm"
-                          onClick={() => onLockIn(target.id)}
-                        >
-                          <IconCheck size={12} />
-                          Lock in
-                        </button>
-                      </>
-                    )}
-
-                    {target.status === 'locked_in' && target.anchorHold && (
-                      <button
-                        type="button"
-                        className="btn btn--accent btn--sm"
-                        onClick={() => onClearAnchorHalt(target.id)}
-                      >
-                        <IconHalt size={12} />
-                        Release halt
-                      </button>
-                    )}
-
-                    {target.status === 'locked_in' && !target.anchorHold && (
-                      <button
-                        type="button"
-                        className="btn btn--accent btn--sm"
-                        onClick={() => onLogMatchPlayed(target.id)}
-                      >
-                        <IconCheck size={12} />
-                        Match played +10
-                      </button>
-                    )}
-
-                    {(target.status === 'match_played' ||
-                      target.status === 'ping_sent' ||
-                      target.status === 'gone_dark') && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn--sm"
-                          onClick={() => onLogPingSent(target.id)}
-                        >
-                          <IconPing size={12} />
-                          Ping +5
-                        </button>
-                        {target.status !== 'gone_dark' && (
-                          <button
-                            type="button"
-                            className="btn btn--quiet btn--sm"
-                            onClick={() => onMarkGoneDark(target.id)}
-                          >
-                            Gone dark
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn--accent btn--sm"
-                          onClick={() => onLogClutchRound(target.id)}
-                        >
-                          Clutch +50
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--quiet btn--sm"
-                          onClick={() => onLogRoundLost(target.id)}
-                        >
-                          <IconShield size={12} />
-                          Lost +5
-                        </button>
-                      </>
-                    )}
-
-                    {target.status === 'clutch_round' && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn--quiet btn--sm"
-                          onClick={() => onLogRoundLost(target.id)}
-                        >
-                          Round lost
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--accent btn--sm"
-                          onClick={() => onLogMatchWon(target.id)}
-                        >
-                          Match won
-                        </button>
-                      </>
-                    )}
+                  <div
+                    className={`rating-badge tabular ${
+                      isLegendary
+                        ? 'rating-badge--legendary'
+                        : isEpic
+                          ? 'rating-badge--epic'
+                          : ''
+                    }`}
+                    title="Match rating"
+                  >
+                    <div className="rating-val">{target.matchRating}</div>
+                    <div className="rating-tier">{rarity}</div>
                   </div>
                 </div>
 
-                {isExpanded && (
-                  <div className="target-drawer">
-                    <span className="mono muted">SENTINEL // </span>
-                    {target.sentinelSummary}
-                  </div>
-                )}
+                <p className="item-note">{target.sentinelSummary}</p>
+
+                <div className="item-actions">
+                  {target.status === 'target_spotted' && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        onClick={() => onLockIn(target.id)}
+                      >
+                        <IconCheck size={12} />
+                        Lock in
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => onDodge(target.id)}
+                      >
+                        <IconClose size={12} />
+                        Dodge
+                      </button>
+                    </>
+                  )}
+
+                  {target.status === 'locked_in' && target.anchorHold && (
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--sm"
+                      onClick={() => onClearAnchorHalt(target.id)}
+                    >
+                      <IconHalt size={12} />
+                      Release Anchor halt
+                    </button>
+                  )}
+
+                  {target.status === 'locked_in' && !target.anchorHold && (
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--sm"
+                      onClick={() => onLogMatchPlayed(target.id)}
+                    >
+                      <IconCheck size={12} />
+                      Match played (+10 XP)
+                    </button>
+                  )}
+
+                  {(target.status === 'match_played' ||
+                    target.status === 'ping_sent' ||
+                    target.status === 'gone_dark') && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--accent btn--sm"
+                        onClick={() => onLogClutchRound(target.id)}
+                      >
+                        Clutch round (+50)
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => onLogPingSent(target.id)}
+                      >
+                        <IconPing size={12} />
+                        Ping sent (+5)
+                      </button>
+                      {target.status !== 'gone_dark' && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => onMarkGoneDark(target.id)}
+                        >
+                          Gone dark
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => onLogRoundLost(target.id)}
+                      >
+                        <IconShield size={12} />
+                        Round lost (+5)
+                      </button>
+                    </>
+                  )}
+
+                  {target.status === 'clutch_round' && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--accent btn--sm"
+                        onClick={() => onLogMatchWon(target.id)}
+                      >
+                        Match won, season complete
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => onLogRoundLost(target.id)}
+                      >
+                        Round lost (+5)
+                      </button>
+                    </>
+                  )}
+                </div>
               </article>
             );
           })}
         </div>
       )}
-    </section>
+    </div>
   );
 }

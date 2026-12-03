@@ -15,9 +15,9 @@ export function MatchLogScreen({ logs }: MatchLogScreenProps) {
   const totalCost = filtered.reduce((sum, entry) => sum + entry.costUsd, 0);
 
   return (
-    <section>
-      <div className="view-bar">
-        <div className="filter-bar" style={{ marginBottom: 0 }}>
+    <div className="tabular">
+      <div className="chip-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 6 }}>
           {(
             [
               { id: 'all', label: `All (${logs.length})` },
@@ -28,51 +28,37 @@ export function MatchLogScreen({ logs }: MatchLogScreenProps) {
             <button
               key={item.id}
               type="button"
-              className={`filter-chip ${agentFilter === item.id ? 'filter-chip--active' : ''}`}
+              className={`soft-chip ${agentFilter === item.id ? 'soft-chip--active' : ''}`}
               onClick={() => setAgentFilter(item.id)}
             >
               {item.label}
             </button>
           ))}
         </div>
-        <span className="mono muted tabular">COST {formatCostUsd(totalCost)}</span>
+        <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+          Total {formatCostUsd(totalCost)}
+        </span>
       </div>
 
-      <div className="log-wrap">
-        <table className="log-table tabular">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Agent</th>
-              <th>Model</th>
-              <th>Cost</th>
-              <th>Result</th>
-              <th>Reason</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((entry) => (
-              <tr key={entry.id}>
-                <td className="mono muted" style={{ whiteSpace: 'nowrap' }}>
-                  {entry.time}
-                </td>
-                <td style={{ whiteSpace: 'nowrap' }}>{entry.agentName}</td>
-                <td className="mono muted" style={{ whiteSpace: 'nowrap' }}>
-                  {entry.model}
-                </td>
-                <td className="mono" style={{ whiteSpace: 'nowrap' }}>
-                  {formatCostUsd(entry.costUsd)}
-                </td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  {entry.targetCode ? `${entry.targetCode} · ` : ''}
-                  {entry.result}
-                </td>
-                <td style={{ color: 'var(--text-dim)' }}>{entry.reason}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div>
+        {filtered.map((entry) => (
+          <div key={entry.id} className="log-item">
+            <div className="log-top">
+              <span style={{ fontWeight: 600 }}>
+                {entry.agentName} · {entry.model}
+              </span>
+              <span style={{ color: 'var(--ink-muted)' }}>
+                {entry.time} · {formatCostUsd(entry.costUsd)}
+              </span>
+            </div>
+            <div className="log-result">
+              {entry.targetCode ? `${entry.targetCode} — ` : ''}
+              {entry.result}
+            </div>
+            <div className="log-reason">{entry.reason}</div>
+          </div>
+        ))}
       </div>
-    </section>
+    </div>
   );
 }
