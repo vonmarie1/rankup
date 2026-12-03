@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AgentId, MatchLogEntry } from '../types/rankup';
-import { formatCostUsd } from '../utils/gameLogic';
+import { formatActivityResult, formatCostUsd } from '../utils/gameLogic';
 
 interface MatchLogScreenProps {
   logs: MatchLogEntry[];
@@ -10,8 +10,14 @@ type AgentFilter = 'all' | AgentId;
 
 export function MatchLogScreen({ logs }: MatchLogScreenProps) {
   const [agentFilter, setAgentFilter] = useState<AgentFilter>('all');
+
+  // Show the latest 30 match_log rows, newest first
+  const latestThirty = logs.slice(0, 30);
   const filtered =
-    agentFilter === 'all' ? logs : logs.filter((entry) => entry.agentId === agentFilter);
+    agentFilter === 'all'
+      ? latestThirty
+      : latestThirty.filter((entry) => entry.agentId === agentFilter);
+
   const totalCost = filtered.reduce((sum, entry) => sum + entry.costUsd, 0);
 
   return (
@@ -20,7 +26,7 @@ export function MatchLogScreen({ logs }: MatchLogScreenProps) {
         <div style={{ display: 'flex', gap: 6 }}>
           {(
             [
-              { id: 'all', label: `All (${logs.length})` },
+              { id: 'all', label: `Latest (${latestThirty.length})` },
               { id: 'scout', label: 'Scout (Finder)' },
               { id: 'sentinel', label: 'Sentinel (Scorer)' },
             ] as const
@@ -36,33 +42,39 @@ export function MatchLogScreen({ logs }: MatchLogScreenProps) {
           ))}
         </div>
         <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-          Total {formatCostUsd(totalCost)}
+          Cost {formatCostUsd(totalCost)}
         </span>
       </div>
 
       {filtered.length === 0 ? (
         <div className="empty-note">
-          No activity logged yet. Once Scout or Sentinel finishes a run, every timestamp, model, cost, and reason appears here.
+          No activity logged yet. Once Scout or Sentinel finishes a run, every timestamp, result, reason, and model appears here.
         </div>
       ) : (
         <div>
-          {filtered.map((entry) => (
-            <div key={entry.id} className="log-item">
-              <div className="log-top">
-                <span style={{ fontWeight: 600 }}>
-                  {entry.agentName} ({entry.agentId === 'scout' ? 'Finder' : 'Scorer'}) · {entry.model}
-                </span>
-                <span style={{ color: 'var(--ink-muted)' }}>
-                  {entry.time} · {formatCostUsd(entry.costUsd)}
-                </span>
+          {filtered.map((entry) => {
+            const readableResult = formatActivityResult(entry.agentId, entry.result);
+            const roleWord = entry.agentId === 'scout' ? 'Finder' : 'Scorer';
+            return (
+              <div key={entry.id} className="log-item">
+                <div className="log-top">
+                  <span style={{ fontWeight: 600 }}>
+                    {entry.agentName} ({roleWord})
+                  </span>
+                  <span style={{ color: 'var(--ink-muted)' }}>
+                    {entry.manilaTime} (Manila)
+                  </span>
+                </div>
+                <div className="log-result">{readableResult}</div>
+                {entry.reason && <div className="log-reason">{entry.reason}</div>}
+                <div className="item-meta" style={{ marginTop: 4 }}>
+                  <span>Model: {entry.model}</span>
+                  <span>Cost: {formatCostUsd(entry.costUsd)}</span>
+                  {entry.targetCode && <span>{entry.targetCode}</span>}
+                </div>
               </div>
-              <div className="log-result">
-                {entry.targetCode ? `${entry.targetCode} — ` : ''}
-                {entry.result}
-              </div>
-              <div className="log-reason">{entry.reason}</div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

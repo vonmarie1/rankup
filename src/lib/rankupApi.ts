@@ -5,6 +5,9 @@ import type {
   MatchLogEntry,
   PlayerProgress,
   SeasonZeroPreview,
+  SentinelDetail,
+  SentinelPart,
+  SentinelPartKey,
   TargetItem,
   TargetStatus,
 } from '../types/rankup';
@@ -17,9 +20,12 @@ interface DbTargetRow {
   location: string;
   source: string;
   job_url: string | null;
+  job_description: string | null;
+  posted_at: string | null;
   match_rating: number | null;
   status: TargetStatus;
   sentinel_summary: string;
+  sentinel_detail: unknown;
   anchor_hold: boolean;
   pings_sent: number;
   spotted_at: string;
@@ -102,6 +108,74 @@ function formatCode(id: number): string {
   return `JOB-${String(id).padStart(3, '0')}`;
 }
 
+function formatManilaTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(d);
+}
+
+function toStringArray(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  return val
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function parseSentinelPart(raw: unknown): SentinelPart {
+  if (!raw || typeof raw !== 'object') {
+    return { score: 0, quote: '' };
+  }
+  const rec = raw as Record<string, unknown>;
+  const scoreNum = Number(rec.score);
+  const quoteStr = typeof rec.quote === 'string' ? rec.quote.trim() : '';
+  return {
+    score: Number.isFinite(scoreNum) ? Math.max(0, Math.min(10, scoreNum)) : 0,
+    quote: quoteStr,
+  };
+}
+
+function parseSentinelDetail(raw: unknown): SentinelDetail | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const rawParts =
+    obj.parts && typeof obj.parts === 'object' && !Array.isArray(obj.parts)
+      ? (obj.parts as Record<string, unknown>)
+      : {};
+
+  const partKeys: SentinelPartKey[] = ['skills', 'seniority', 'schedule', 'pay', 'track'];
+  const parts = {} as Record<SentinelPartKey, SentinelPart>;
+  for (const key of partKeys) {
+    parts[key] = parseSentinelPart(rawParts[key]);
+  }
+
+  const rawBand = typeof obj.band === 'string' ? obj.band : 'Low';
+  const band: SentinelDetail['band'] =
+    rawBand === 'Top Match' || rawBand === 'Strong' || rawBand === 'Good' || rawBand === 'Low'
+      ? rawBand
+      : 'Low';
+
+  return {
+    version: typeof obj.version === 'number' ? obj.version : 1,
+    band,
+    summary: typeof obj.summary === 'string' ? obj.summary.trim() : '',
+    reasons: toStringArray(obj.reasons),
+    gaps: toStringArray(obj.gaps),
+    hidden_instructions: toStringArray(obj.hidden_instructions),
+    red_flags: toStringArray(obj.red_flags),
+    parts,
+    model: typeof obj.model === 'string' ? obj.model : '',
+    scored_at: typeof obj.scored_at === 'string' ? obj.scored_at : '',
+  };
+}
+
 function mapTarget(row: DbTargetRow): TargetItem {
   return {
     id: String(row.id),
@@ -112,11 +186,15 @@ function mapTarget(row: DbTargetRow): TargetItem {
     location: row.location || 'Unspecified',
     source: row.source || 'Manual',
     jobUrl: row.job_url,
+    jobDescription: row.job_description ?? null,
+    postedAt: row.posted_at ?? null,
+    daysSincePosted: row.posted_at ? daysSince(row.posted_at) : null,
     matchRating: row.match_rating === null ? null : Number(row.match_rating),
     status: row.status,
     spottedAt: formatShortDate(row.spotted_at),
     updatedAt: formatShortDate(row.updated_at),
-    sentinelSummary: row.sentinel_summary || 'No fit notes yet.',
+    sentinelSummary: row.sentinel_summary || '',
+    sentinelDetail: parseSentinelDetail(row.sentinel_detail),
     daysSinceLastActivity: daysSince(row.last_activity_at),
     pingsSent: Number(row.pings_sent ?? 0),
     anchorHold: Boolean(row.anchor_hold),
@@ -127,6 +205,7 @@ function mapMatchLog(row: DbMatchLogRow): MatchLogEntry {
   return {
     id: String(row.id),
     time: formatShortDate(row.created_at),
+    manilaTime: formatManilaTime(row.created_at),
     agentId: row.agent_id,
     agentName: AGENT_NAMES[row.agent_id] ?? row.agent_id,
     model: row.model,
@@ -315,21 +394,29 @@ export async function createManualTarget(input: {
   location: string;
   source: string;
   jobUrl?: string;
-  matchRating: number;
+  matchRating: number | null;
   sentinelSummary: string;
 }): Promise<TargetItem> {
   const client = requireClient();
+  const cleanCompany = input.company.trim();
+  const cleanRole = input.role.trim();
+  const dedupeKey = `${cleanCompany.toLowerCase()}|${cleanRole.toLowerCase()}`;
+
   const { data, error } = await client
     .from('targets')
     .insert({
-      company: input.company.trim(),
-      role: input.role.trim(),
+      company: cleanCompany,
+      role: cleanRole,
       location: input.location.trim() || 'Remote',
       source: input.source.trim() || 'Manual',
       job_url: input.jobUrl?.trim() || null,
-      match_rating: Math.max(0, Math.min(100, Math.round(input.matchRating))),
+      match_rating:
+        input.matchRating === null
+          ? null
+          : Math.max(0, Math.min(100, Math.round(input.matchRating))),
       status: 'target_spotted',
       sentinel_summary: input.sentinelSummary.trim(),
+      dedupe_key: dedupeKey,
     })
     .select('*')
     .single();

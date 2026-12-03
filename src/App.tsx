@@ -478,7 +478,7 @@ function CampusWorkspace({
     location: string;
     source: string;
     jobUrl: string;
-    matchRating: number;
+    matchRating: number | null;
     requestScore: boolean;
   }): Promise<boolean> {
     if (slotsFull) return false;
@@ -516,9 +516,10 @@ function CampusWorkspace({
         },
         {
           speaker: 'Sentinel',
-          line: input.requestScore
-            ? `Score request queued for ${created.company}.`
-            : `Logged with score ${created.matchRating}/100.`,
+          line:
+            input.requestScore || created.matchRating === null
+              ? `Score request queued for ${created.company}.`
+              : `Logged with score ${created.matchRating}/100.`,
         },
       ]);
       return true;

@@ -35,6 +35,7 @@ Rankup is Vonmar's job-hunt pipeline shown as a gamified web app. This repo is t
   - Top sections: `Jobs` (`New Jobs`, `In Progress`, `Finished`), `Team`, `Progress`, `Inbox`, `Activity`.
 - Show a 1-word function in parentheses beside every Squad role:
   - `Scout (Finder)`, `Sentinel (Scorer)`, `Support (Tailor)`, `Checker (Reviewer)`, `Anchor (Approver)`, `Entry (Applier)`, `Intel (Tracker)`, `Squad leader (Manager)`.
+- Rule: describe Folded Studio as a shop Vonmar runs. Never use "own", "co-owner", "founder" or similar words about Folded Studio or Night Shift Life in any app text or generated content.
 
 Fit score bands: Low under 70 · Good 70–79 · Strong 80–89 · Top Match 90+.
 
@@ -49,3 +50,22 @@ Squad screen, target board, Lock in / Dodge, manual match results, XP and rank, 
 
 ## Not in this repo / not in v1
 n8n workflows, AI prompts, auto-sending applications, CV tailoring, public demo mode.
+
+## Current status (Dec 3, 2026)
+
+### Database (managed by Vonmar in Supabase; agent is read-only, never write/run migrations or SQL)
+- `public.targets` also has `job_description` (text), `posted_at` (timestamptz), `dedupe_key` (text: `lower(trim(company)) + '|' + lower(trim(role))`), and `sentinel_detail` (jsonb, nullable), with unique index `targets_user_dedupe` on `(user_id, dedupe_key)`.
+- `targets.match_rating` is nullable with no default (`null` = Unscored).
+- Season 0 imported and verified: 28 targets, 370 XP, 5 armor shards.
+- Sentinel (n8n) writes `match_rating` (0-100), one-line plain-text `sentinel_summary`, and `sentinel_detail` jsonb: `{ version: 1, band: "Low"|"Good"|"Strong"|"Top Match", summary: string, reasons: string[], gaps: string[], hidden_instructions: string[], red_flags: string[], parts: { skills|seniority|schedule|pay|track: { score: 0-10, quote: string } }, model: string, scored_at: ISO string }` (arrays are always arrays, never null).
+
+### Built & working
+- Web app: Approve, Skip, and Clear Hold update `public.targets` directly; only `scout_now` and `score_target` use `agent_requests`. `Find Jobs` shows `"Scout is searching..."` while `pending`/`processing`.
+- Inbox only surfaces follow-ups due (14-30 days silent, `pings_sent = 0`); 30d+ silent jobs stay in Finished as `"No reply (closed)"`.
+- Local n8n (on Vonmar's laptop): Workflow 1 "Request Poller" is live (2-min poll, `FOR UPDATE SKIP LOCKED`, 15-min stuck-processing auto-fail). Workflows 2 "Scout" (Himalayas API smoke test, then Gmail alerts, Jobicy, small PH-friendly watchlist) and 3 "Sentinel" (Gemini scoring + `match_log` rows) are in progress on n8n.
+
+### Next round (wait for real Scout data before starting)
+- Job card: render `job_description` safely as plain text (stripped in Scout, also never render raw HTML), show `posted_at` as `"Posted X days ago"`, and add `"Open job"` using `job_url`.
+- **Himalayas credit rule (required):** any job with `source = 'Himalayas'` must display a visible `"via Himalayas"` link to `https://himalayas.app`, and its Open/Apply button must use `job_url` (their `applicationLink`).
+- Sentinel display: if `sentinel_detail` is present, render band, summary, reasons, gaps, highlighted `hidden_instructions` (must follow when applying), warning-styled `red_flags`, and the 5 `parts` scores with quotes. If `sentinel_detail` is null, show `sentinel_summary` as plain text (Season 0 and manual jobs). Never parse `sentinel_summary` as JSON.
+- Deploy to Vercel once verified.

@@ -188,6 +188,34 @@ export function IconUpload({ size = 14 }: IconProps) {
   );
 }
 
+export function IconExternalLink({ size = 13 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...strokeProps}>
+      <path d="M14 4h6v6" />
+      <line x1="10" y1="14" x2="20" y2="4" />
+      <path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" />
+    </svg>
+  );
+}
+
+export function IconChevronDown({ size = 13 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...strokeProps}>
+      <polyline points="6,9 12,15 18,9" />
+    </svg>
+  );
+}
+
+export function IconAlert({ size = 13 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...strokeProps}>
+      <polygon points="12,3 22,20 2,20" />
+      <line x1="12" y1="9.5" x2="12" y2="14" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  );
+}
+
 export function AgentGlyph({ agentId, size = 17 }: { agentId: AgentId; size?: number }) {
   switch (agentId) {
     case 'scout':

@@ -56,11 +56,51 @@ export function getRarity(matchRating: number | null): RarityTier {
 }
 
 export function getRarityLabel(matchRating: number | null): string {
-  if (matchRating === null || matchRating === 0) return 'Unscored';
+  if (matchRating === null) return 'Unscored';
   if (matchRating >= 90) return 'Top Match';
   if (matchRating >= 80) return 'Strong';
   if (matchRating >= 70) return 'Good';
   return 'Low';
+}
+
+export function formatPostedAgo(days: number | null | undefined): string | null {
+  if (days === null || days === undefined || !Number.isFinite(days)) return null;
+  if (days <= 0) return 'Posted today';
+  if (days === 1) return 'Posted 1 day ago';
+  return `Posted ${days} days ago`;
+}
+
+export function formatActivityResult(agentId: AgentId, rawResult: string): string {
+  const trimmed = rawResult.trim();
+  const foundMatch = /^found_(\d+)$/i.exec(trimmed);
+  if (foundMatch) {
+    const count = Number(foundMatch[1]);
+    return count === 1 ? 'Scout found 1 new job' : `Scout found ${count} new jobs`;
+  }
+  const scoredMatch = /^scored_(\d+)$/i.exec(trimmed);
+  if (scoredMatch) {
+    return `Sentinel scored ${scoredMatch[1]}`;
+  }
+  if (trimmed.toLowerCase() === 'inbox_full') {
+    return 'Inbox full';
+  }
+  if (trimmed.toLowerCase() === 'no_unscored') {
+    return 'No unscored jobs';
+  }
+  if (trimmed.toLowerCase() === 'failed' || trimmed.toLowerCase() === 'error') {
+    return agentId === 'scout' ? 'Scout run failed' : 'Sentinel run failed';
+  }
+  return trimmed.replace(/_/g, ' ');
+}
+
+export function isSafeHttpUrl(url: string | null | undefined): url is string {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 export function getStatusLabel(status: TargetStatus): string {

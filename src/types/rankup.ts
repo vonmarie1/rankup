@@ -42,6 +42,26 @@ export interface SquadAgent {
   model: string;
 }
 
+export type SentinelPartKey = 'skills' | 'seniority' | 'schedule' | 'pay' | 'track';
+
+export interface SentinelPart {
+  score: number;
+  quote: string;
+}
+
+export interface SentinelDetail {
+  version: number;
+  band: 'Low' | 'Good' | 'Strong' | 'Top Match';
+  summary: string;
+  reasons: string[];
+  gaps: string[];
+  hidden_instructions: string[];
+  red_flags: string[];
+  parts: Record<SentinelPartKey, SentinelPart>;
+  model: string;
+  scored_at: string;
+}
+
 export interface TargetItem {
   id: string;
   dbId: number;
@@ -51,11 +71,15 @@ export interface TargetItem {
   location: string;
   source: string;
   jobUrl?: string | null;
+  jobDescription?: string | null;
+  postedAt?: string | null;
+  daysSincePosted?: number | null;
   matchRating: number | null;
   status: TargetStatus;
   spottedAt: string;
   updatedAt: string;
   sentinelSummary: string;
+  sentinelDetail: SentinelDetail | null;
   daysSinceLastActivity: number;
   pingsSent: number;
   anchorHold?: boolean;
@@ -106,6 +130,7 @@ export interface SeasonZeroPreview {
 export interface MatchLogEntry {
   id: string;
   time: string;
+  manilaTime: string;
   agentId: AgentId;
   agentName: string;
   model: string;

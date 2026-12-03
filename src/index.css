@@ -762,6 +762,183 @@ button {
   border: 1px solid var(--border);
 }
 
+/* Job Card Collapsible Sections, Himalayas Credit, and Sentinel Fit Details */
+.himalayas-credit {
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 500;
+}
+
+.himalayas-credit:hover {
+  color: var(--ink);
+}
+
+.card-toggles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-card);
+  color: var(--ink-body);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.toggle-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.toggle-pill--open {
+  background-color: var(--bg-sand);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.toggle-chevron {
+  display: inline-flex;
+  transition: transform 0.16s ease;
+}
+
+.toggle-pill--open .toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.fit-details-box {
+  margin-top: 10px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.fit-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fit-callout {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.fit-callout--instructions {
+  background-color: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  color: var(--ink);
+}
+
+.fit-callout--warning {
+  background-color: var(--terracotta-soft);
+  border-left: 3px solid var(--terracotta);
+  color: #5c2714;
+}
+
+.fit-callout-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 5px;
+}
+
+.fit-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--ink-body);
+}
+
+.fit-subhead {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.parts-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.part-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.part-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.part-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--bg-sand);
+  overflow: hidden;
+}
+
+.part-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--accent);
+}
+
+.part-quote {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.job-desc-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-body);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
 /* Target / Comms Cards inside Drawer */
 .card-stack {
   display: flex;
