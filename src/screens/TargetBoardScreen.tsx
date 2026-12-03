@@ -14,6 +14,7 @@ import {
   getRarity,
   getRarityLabel,
   getStatusLabel,
+  isExpiredNoReply,
 } from '../utils/gameLogic';
 
 type BoardTab = 'spotted' | 'active' | 'closed';
@@ -93,11 +94,13 @@ export function TargetBoardScreen({
 
   // Only status === 'target_spotted' counts toward the 10-job inbox cap
   const spotted = targets.filter((t) => t.status === 'target_spotted');
-  const active = targets.filter((t) =>
-    ['locked_in', 'match_played', 'ping_sent', 'gone_dark', 'clutch_round'].includes(t.status),
+  const active = targets.filter(
+    (t) =>
+      ['locked_in', 'match_played', 'ping_sent', 'gone_dark', 'clutch_round'].includes(t.status) &&
+      !isExpiredNoReply(t),
   );
-  const closed = targets.filter((t) =>
-    ['dodged', 'round_lost', 'match_won'].includes(t.status),
+  const closed = targets.filter(
+    (t) => ['dodged', 'round_lost', 'match_won'].includes(t.status) || isExpiredNoReply(t),
   );
 
   const sourceList = tab === 'spotted' ? spotted : tab === 'active' ? active : closed;
@@ -317,6 +320,7 @@ export function TargetBoardScreen({
             const scoreLabel = getRarityLabel(target.matchRating);
             const isTop = hasScore && rarity === 'Legendary';
             const isStrong = hasScore && rarity === 'Epic';
+            const expiredSilent = isExpiredNoReply(target);
 
             return (
               <article
@@ -349,7 +353,11 @@ export function TargetBoardScreen({
                               : ''
                         }`}
                       >
-                        {target.anchorHold ? 'Needs Final Check' : getStatusLabel(target.status)}
+                        {target.anchorHold
+                          ? 'Needs Final Check'
+                          : expiredSilent
+                            ? 'No reply (closed)'
+                            : getStatusLabel(target.status)}
                       </span>
                     </div>
                   </div>
@@ -419,9 +427,10 @@ export function TargetBoardScreen({
                     </button>
                   )}
 
-                  {(target.status === 'match_played' ||
-                    target.status === 'ping_sent' ||
-                    target.status === 'gone_dark') && (
+                  {!expiredSilent &&
+                    (target.status === 'match_played' ||
+                      target.status === 'ping_sent' ||
+                      target.status === 'gone_dark') && (
                     <>
                       <button
                         type="button"

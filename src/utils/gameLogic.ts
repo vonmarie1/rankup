@@ -4,10 +4,28 @@ import type {
   PlayerProgress,
   RankTier,
   RarityTier,
+  TargetItem,
   TargetStatus,
 } from '../types/rankup';
 
 export const MAX_SPOTTED_SLOTS = 10;
+export const FOLLOW_UP_MIN_DAYS = 14;
+export const FOLLOW_UP_MAX_DAYS = 30;
+
+export function isFollowUpDue(target: TargetItem): boolean {
+  const silentStatus = target.status === 'gone_dark' || target.status === 'match_played';
+  return (
+    silentStatus &&
+    target.pingsSent === 0 &&
+    target.daysSinceLastActivity >= FOLLOW_UP_MIN_DAYS &&
+    target.daysSinceLastActivity <= FOLLOW_UP_MAX_DAYS
+  );
+}
+
+export function isExpiredNoReply(target: TargetItem): boolean {
+  const silentStatus = target.status === 'gone_dark' || target.status === 'match_played';
+  return silentStatus && target.daysSinceLastActivity > FOLLOW_UP_MAX_DAYS;
+}
 
 export const XP_REWARDS = {
   matchPlayed: 10,

@@ -49,6 +49,7 @@ import {
   getLevelFromXp,
   getRankInfo,
   getRarityLabel,
+  isFollowUpDue,
 } from './utils/gameLogic';
 
 const EMPTY_PROGRESS: PlayerProgress = {
@@ -362,12 +363,12 @@ function CampusWorkspace({
     }
 
     for (const t of targets) {
-      if (t.status === 'gone_dark') {
+      if (isFollowUpDue(t)) {
         items.push({
           id: `c-dark-${t.id}`,
           kind: 'gone_dark',
           urgent: true,
-          label: 'No Reply (14d+)',
+          label: 'No Reply (14-30d)',
           targetId: t.id,
           targetCode: t.code,
           title: `${t.company} — ${t.role}`,
