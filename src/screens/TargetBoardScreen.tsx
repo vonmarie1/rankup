@@ -8,7 +8,7 @@ import {
   IconShield,
   IconTarget,
 } from '../components/Icons';
-import type { RarityTier, TargetItem } from '../types/rankup';
+import type { AgentRequestItem, RarityTier, TargetItem } from '../types/rankup';
 import {
   MAX_SPOTTED_SLOTS,
   getRarity,
@@ -32,7 +32,8 @@ interface ManualJobInput {
 interface TargetBoardScreenProps {
   targets: TargetItem[];
   slotsFull: boolean;
-  pendingScoutCount: number;
+  scoutSearching: boolean;
+  latestScoutRequest: AgentRequestItem | null;
   busy: boolean;
   onRequestScout: () => void;
   onAddManualJob: (input: ManualJobInput) => Promise<boolean>;
@@ -60,7 +61,8 @@ const SCORE_FILTERS: Array<{ value: RarityFilter; label: string }> = [
 export function TargetBoardScreen({
   targets,
   slotsFull,
-  pendingScoutCount,
+  scoutSearching,
+  latestScoutRequest,
   busy,
   onRequestScout,
   onAddManualJob,
@@ -89,6 +91,7 @@ export function TargetBoardScreen({
   const [scoreText, setScoreText] = useState('');
   const [savingJob, setSavingJob] = useState(false);
 
+  // Only status === 'target_spotted' counts toward the 10-job inbox cap
   const spotted = targets.filter((t) => t.status === 'target_spotted');
   const active = targets.filter((t) =>
     ['locked_in', 'match_played', 'ping_sent', 'gone_dark', 'clutch_round'].includes(t.status),
@@ -98,9 +101,13 @@ export function TargetBoardScreen({
   );
 
   const sourceList = tab === 'spotted' ? spotted : tab === 'active' ? active : closed;
-  const visible = sourceList.filter((t) =>
-    rarityFilter === 'All' ? true : getRarity(t.matchRating) === rarityFilter,
-  );
+  const visible = sourceList.filter((t) => {
+    if (rarityFilter === 'All') return true;
+    if (t.matchRating === null || t.matchRating === 0) return false;
+    return getRarity(t.matchRating) === rarityFilter;
+  });
+
+  const scoutFailed = latestScoutRequest?.status === 'failed';
 
   async function handleAddSubmit(e: FormEvent) {
     e.preventDefault();
@@ -150,9 +157,9 @@ export function TargetBoardScreen({
               />
             ))}
           </div>
-          {pendingScoutCount > 0 && (
+          {scoutSearching && (
             <div style={{ fontSize: 11, color: 'var(--accent)', marginTop: 4, fontWeight: 500 }}>
-              {pendingScoutCount} request queued for Scout (polls every 2 min)
+              Scout is searching...
             </div>
           )}
         </div>
@@ -171,13 +178,22 @@ export function TargetBoardScreen({
             type="button"
             className="btn btn--accent btn--sm"
             onClick={onRequestScout}
-            disabled={slotsFull || busy}
+            disabled={slotsFull || scoutSearching || busy}
           >
             <IconTarget size={13} />
-            {slotsFull ? 'Full 10/10' : 'Find Jobs'}
+            {scoutSearching ? 'Scout is searching...' : slotsFull ? 'Full 10/10' : 'Find Jobs'}
           </button>
         </div>
       </div>
+
+      {scoutFailed && (
+        <div className="inline-error" role="alert">
+          <span>
+            Last Scout run failed:{' '}
+            {latestScoutRequest.errorMessage || 'Unknown error from Scout.'}
+          </span>
+        </div>
+      )}
 
       {showAddForm && (
         <form className="add-job-form" onSubmit={handleAddSubmit}>
@@ -296,11 +312,11 @@ export function TargetBoardScreen({
       ) : (
         <div className="card-stack">
           {visible.map((target) => {
+            const hasScore = target.matchRating !== null && target.matchRating > 0;
             const rarity = getRarity(target.matchRating);
-            const scoreLabel =
-              target.matchRating === 0 ? 'Unscored' : getRarityLabel(target.matchRating);
-            const isTop = rarity === 'Legendary';
-            const isStrong = rarity === 'Epic';
+            const scoreLabel = getRarityLabel(target.matchRating);
+            const isTop = hasScore && rarity === 'Legendary';
+            const isStrong = hasScore && rarity === 'Epic';
 
             return (
               <article
@@ -348,9 +364,7 @@ export function TargetBoardScreen({
                     }`}
                     title="Fit score out of 100"
                   >
-                    <div className="rating-val">
-                      {target.matchRating === 0 ? '--' : target.matchRating}
-                    </div>
+                    <div className="rating-val">{hasScore ? target.matchRating : '--'}</div>
                     <div className="rating-tier">{scoreLabel}</div>
                   </div>
                 </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { AuthGate } from './components/AuthGate';
 import { CAMPUS_STATIONS, DioramaCampus } from './components/DioramaCampus';
@@ -17,7 +17,9 @@ import {
   createManualTarget,
   deleteTargetRow,
   getCurrentMondayIso,
+  importSeasonZero,
   loadWorkspaceData,
+  pollAgentRequests,
   queueAgentRequest,
   savePlayerProgress,
   updateTargetRow,
@@ -33,6 +35,7 @@ import type {
   CommsItem,
   MatchLogEntry,
   PlayerProgress,
+  SeasonZeroPreview,
   SquadCallout,
   StageActionKind,
   StationId,
@@ -98,7 +101,7 @@ const DRAWER_COPY: Record<
   rank: {
     kicker: 'Station 04 · Rank',
     title: 'Progress (Rank)',
-    subtitle: 'Your personal rank, weekly application goal, and rejection armor.',
+    subtitle: 'Your personal rank, weekly application goal, rejection armor, and Season 0.',
   },
   log: {
     kicker: 'Station 05 · History',
@@ -165,8 +168,12 @@ function CampusWorkspace({
   const [logs, setLogs] = useState<MatchLogEntry[]>([]);
   const [progress, setProgress] = useState<PlayerProgress>(EMPTY_PROGRESS);
   const [pendingRequests, setPendingRequests] = useState<AgentRequestItem[]>([]);
+  const [latestScoutRequest, setLatestScoutRequest] = useState<AgentRequestItem | null>(null);
   const [syncing, setSyncing] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const prevScoutStatusRef = useRef<AgentRequestItem['status'] | null>(null);
 
   const [callouts, setCallouts] = useState<SquadCallout[]>([
     {
@@ -230,25 +237,33 @@ function CampusWorkspace({
         setLogs(data.logs);
         setProgress(data.progress);
         setPendingRequests(data.pendingRequests);
+        setLatestScoutRequest(data.latestScoutRequest);
+        prevScoutStatusRef.current = data.latestScoutRequest?.status ?? null;
 
         const openCount = data.targets.filter((t) => t.status === 'target_spotted').length;
+        const isSearching =
+          data.latestScoutRequest?.status === 'pending' ||
+          data.latestScoutRequest?.status === 'processing';
+
         if (announce) {
           dispatchCampus('idle', 'targets', `Synced (${openCount}/${MAX_SPOTTED_SLOTS} inbox slots)`, [
             {
               speaker: 'Sentinel',
-              line: `Database synced. ${data.targets.length} total jobs, ${data.pendingRequests.length} queued.`,
+              line: `Database synced. ${data.targets.length} total jobs, ${openCount}/${MAX_SPOTTED_SLOTS} in inbox.`,
               highlight: true,
             },
           ]);
         } else {
           setDirective((prev) => ({
             ...prev,
-            headline:
-              openCount === 0
+            headline: isSearching
+              ? 'Scout is searching...'
+              : openCount === 0
                 ? 'Supabase live. Click Find Jobs or Add Job to begin.'
                 : `Supabase live · ${openCount}/${MAX_SPOTTED_SLOTS} jobs in inbox`,
-            scoutLine:
-              openCount === 0
+            scoutLine: isSearching
+              ? 'Scout is searching...'
+              : openCount === 0
                 ? 'Inbox empty (0/10). Ready when you are.'
                 : `${openCount}/${MAX_SPOTTED_SLOTS} jobs in inbox.`,
             sentinelLine: `Rank ${getRankInfo(data.progress.xp).current.name} · ${data.progress.xp} XP.`,
@@ -256,6 +271,7 @@ function CampusWorkspace({
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to load Supabase data.';
+        setActionError(`Could not sync with Supabase: ${msg}`);
         dispatchCampus('idle', 'targets', `Sync error: ${msg}`, [
           {
             speaker: 'Sentinel',
@@ -272,17 +288,60 @@ function CampusWorkspace({
 
   useEffect(() => {
     void syncFromSupabase(false);
-    const timer = window.setInterval(() => {
-      void syncFromSupabase(false);
-    }, 30000);
-    return () => window.clearInterval(timer);
   }, [syncFromSupabase]);
+
+  // Poll agent_requests every 15 seconds to track scout_now pending/processing -> done/failed
+  useEffect(() => {
+    const intervalId = window.setInterval(async () => {
+      try {
+        const res = await pollAgentRequests(userId);
+        setPendingRequests(res.pendingRequests);
+        setLatestScoutRequest(res.latestScoutRequest);
+
+        const prevStatus = prevScoutStatusRef.current;
+        const nextStatus = res.latestScoutRequest?.status ?? null;
+        prevScoutStatusRef.current = nextStatus;
+
+        const wasSearching = prevStatus === 'pending' || prevStatus === 'processing';
+        if (wasSearching && nextStatus === 'done') {
+          await syncFromSupabase(false);
+          dispatchCampus('scout_run', 'targets', 'Scout finished searching', [
+            {
+              speaker: 'Scout',
+              line: 'Search complete. New jobs synced to your inbox.',
+              highlight: true,
+            },
+            {
+              speaker: 'Sentinel',
+              line: 'Scores updated on the board.',
+            },
+          ]);
+        } else if (wasSearching && nextStatus === 'failed') {
+          const errText = res.latestScoutRequest?.errorMessage || 'Scout run failed.';
+          setActionError(`Scout search failed: ${errText}`);
+          dispatchCampus('idle', 'targets', `Scout failed: ${errText}`, [
+            {
+              speaker: 'Scout',
+              line: `Search failed: ${errText}`,
+              highlight: true,
+            },
+          ]);
+        }
+      } catch {
+        // Silent retry on next 15s tick
+      }
+    }, 15000);
+
+    return () => window.clearInterval(intervalId);
+  }, [dispatchCampus, syncFromSupabase, userId]);
 
   const level = getLevelFromXp(progress.xp);
   const rankInfo = getRankInfo(progress.xp);
+  // Strictly count only status === 'target_spotted' toward the 10-job cap
   const spottedCount = targets.filter((t) => t.status === 'target_spotted').length;
   const slotsFull = spottedCount >= MAX_SPOTTED_SLOTS;
-  const pendingScoutCount = pendingRequests.filter((r) => r.requestType === 'scout_now').length;
+  const scoutSearching =
+    latestScoutRequest?.status === 'pending' || latestScoutRequest?.status === 'processing';
 
   const commsItems = useMemo<CommsItem[]>(() => {
     const items: CommsItem[] = [];
@@ -318,7 +377,7 @@ function CampusWorkspace({
     }
 
     for (const t of targets) {
-      if (t.status === 'target_spotted' && t.matchRating >= 70) {
+      if (t.status === 'target_spotted' && t.matchRating !== null && t.matchRating >= 70) {
         const label = getRarityLabel(t.matchRating);
         items.push({
           id: `c-dec-${t.id}`,
@@ -338,6 +397,7 @@ function CampusWorkspace({
 
   function handleSelectStation(station: StationId) {
     setSelectedStation(station);
+    setActionError(null);
     const meta = CAMPUS_STATIONS.find((s) => s.id === station);
     if (meta) {
       setDirective((prev) => ({
@@ -356,10 +416,12 @@ function CampusWorkspace({
 
   async function runMutation(fn: () => Promise<void>) {
     setBusy(true);
+    setActionError(null);
     try {
       await fn();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Save failed.';
+      setActionError(`Could not save changes: ${msg}`);
       dispatchCampus('idle', 'targets', `Save error: ${msg}`, [
         {
           speaker: 'Sentinel',
@@ -373,6 +435,7 @@ function CampusWorkspace({
   }
 
   async function handleRequestScout() {
+    if (scoutSearching) return;
     if (slotsFull) {
       dispatchCampus('idle', 'targets', 'Inbox full (10/10 jobs)', [
         {
@@ -391,23 +454,20 @@ function CampusWorkspace({
         payload: { max_slots: MAX_SPOTTED_SLOTS, remaining_slots: remaining },
       });
       setPendingRequests((prev) => [req, ...prev]);
+      setLatestScoutRequest(req);
+      prevScoutStatusRef.current = req.status;
 
-      dispatchCampus(
-        'scout_run',
-        'targets',
-        `Scout request queued (up to ${remaining} new jobs)`,
-        [
-          {
-            speaker: 'Scout',
-            line: `Request saved to Supabase (up to ${remaining} slots). Your laptop n8n picks it up on the next 2-min check.`,
-            highlight: true,
-          },
-          {
-            speaker: 'Sentinel',
-            line: `Standing by to score anything Scout finds.`,
-          },
-        ],
-      );
+      dispatchCampus('scout_run', 'targets', 'Scout is searching...', [
+        {
+          speaker: 'Scout',
+          line: `Scout is searching... (up to ${remaining} open slots).`,
+          highlight: true,
+        },
+        {
+          speaker: 'Sentinel',
+          line: `Standing by to score new jobs.`,
+        },
+      ]);
     });
   }
 
@@ -422,6 +482,7 @@ function CampusWorkspace({
   }): Promise<boolean> {
     if (slotsFull) return false;
     setBusy(true);
+    setActionError(null);
     try {
       const created = await createManualTarget({
         company: input.company,
@@ -446,27 +507,23 @@ function CampusWorkspace({
         setPendingRequests((prev) => [req, ...prev]);
       }
 
-      dispatchCampus(
-        'scout_run',
-        'targets',
-        `Saved ${created.company} to Supabase`,
-        [
-          {
-            speaker: 'Scout',
-            line: `Added ${created.company} (${spottedCount + 1}/${MAX_SPOTTED_SLOTS}).`,
-            highlight: true,
-          },
-          {
-            speaker: 'Sentinel',
-            line: input.requestScore
-              ? `Score request queued for ${created.company}.`
-              : `Logged with score ${created.matchRating}/100.`,
-          },
-        ],
-      );
+      dispatchCampus('scout_run', 'targets', `Saved ${created.company} to Supabase`, [
+        {
+          speaker: 'Scout',
+          line: `Added ${created.company} (${spottedCount + 1}/${MAX_SPOTTED_SLOTS}).`,
+          highlight: true,
+        },
+        {
+          speaker: 'Sentinel',
+          line: input.requestScore
+            ? `Score request queued for ${created.company}.`
+            : `Logged with score ${created.matchRating}/100.`,
+        },
+      ]);
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save job.';
+      setActionError(`Could not save job: ${msg}`);
       dispatchCampus('idle', 'targets', `Save error: ${msg}`, [
         { speaker: 'Sentinel', line: `Could not save job: ${msg}`, highlight: true },
       ]);
@@ -476,91 +533,141 @@ function CampusWorkspace({
     }
   }
 
+  // TASK 1: Approve updates public.targets directly with optimistic UI + rollback
   async function handleLockIn(id: string) {
     const target = targets.find((t) => t.id === id);
     if (!target) return;
 
-    await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+    const previousTargets = targets;
+    const nowIso = new Date().toISOString();
+    const nowLabel = formatTimeStamp();
+
+    setActionError(null);
+    setTargets((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, status: 'locked_in', updatedAt: nowLabel } : t,
+      ),
+    );
+    dispatchCampus('lock_in', 'targets', `Approved ${target.company}`, [
+      {
+        speaker: 'Sentinel',
+        line: `${target.company} approved. Ready to apply.`,
+        highlight: true,
+      },
+      {
+        speaker: 'Scout',
+        line: `1 slot opened (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}).`,
+      },
+    ]);
+
+    try {
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'locked_in',
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
-
-      const req = await queueAgentRequest({
-        requestType: 'lock_in',
-        targetId: target.dbId,
-        payload: { company: target.company, role: target.role },
-      });
-      setPendingRequests((prev) => [req, ...prev]);
-
-      dispatchCampus('lock_in', 'targets', `Approved ${target.company}`, [
+    } catch (err) {
+      setTargets(previousTargets);
+      const msg = err instanceof Error ? err.message : 'Database update failed.';
+      setActionError(`Could not approve ${target.company}: ${msg}`);
+      dispatchCampus('idle', 'targets', `Could not approve ${target.company}`, [
         {
           speaker: 'Sentinel',
-          line: `${target.company} saved as Approved in Supabase. Ready to apply.`,
+          line: `Could not save approval for ${target.company}. Reverted.`,
           highlight: true,
         },
-        {
-          speaker: 'Scout',
-          line: `1 slot opened (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}).`,
-        },
       ]);
-    });
+    }
   }
 
+  // TASK 1: Skip updates public.targets directly with optimistic UI + rollback
   async function handleDodge(id: string) {
     const target = targets.find((t) => t.id === id);
     if (!target) return;
 
-    await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+    const previousTargets = targets;
+    const nowIso = new Date().toISOString();
+    const nowLabel = formatTimeStamp();
+
+    setActionError(null);
+    setTargets((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, status: 'dodged', anchorHold: false, updatedAt: nowLabel } : t,
+      ),
+    );
+    dispatchCampus('dodge', 'targets', `Skipped ${target.company}`, [
+      {
+        speaker: 'Scout',
+        line: `Skipped ${target.company}. Inbox now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
+        highlight: true,
+      },
+    ]);
+
+    try {
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'dodged',
         anchor_hold: false,
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
-
-      const req = await queueAgentRequest({
-        requestType: 'dodge',
-        targetId: target.dbId,
-      });
-      setPendingRequests((prev) => [req, ...prev]);
-
-      dispatchCampus('dodge', 'targets', `Skipped ${target.company}`, [
+    } catch (err) {
+      setTargets(previousTargets);
+      const msg = err instanceof Error ? err.message : 'Database update failed.';
+      setActionError(`Could not skip ${target.company}: ${msg}`);
+      dispatchCampus('idle', 'targets', `Could not skip ${target.company}`, [
         {
           speaker: 'Scout',
-          line: `Skipped ${target.company}. Inbox now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
+          line: `Could not skip ${target.company}. Reverted.`,
           highlight: true,
         },
       ]);
-    });
+    }
   }
 
+  // TASK 1: Clear Hold updates public.targets directly with optimistic UI + rollback
   async function handleClearAnchorHalt(id: string) {
     const target = targets.find((t) => t.id === id);
     if (!target) return;
 
-    await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+    const previousTargets = targets;
+    const nowIso = new Date().toISOString();
+    const nowLabel = formatTimeStamp();
+
+    setActionError(null);
+    setTargets((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, anchorHold: false, updatedAt: nowLabel } : t,
+      ),
+    );
+    dispatchCampus('anchor_halt', 'comms', `Cleared hold on ${target.company}`, [
+      {
+        speaker: 'Sentinel',
+        line: `Final check cleared for ${target.company}. You can apply now.`,
+        highlight: true,
+      },
+    ]);
+
+    try {
+      const updated = await updateTargetRow(target.dbId, userId, {
         anchor_hold: false,
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
-
-      const req = await queueAgentRequest({
-        requestType: 'release_anchor_halt',
-        targetId: target.dbId,
-      });
-      setPendingRequests((prev) => [req, ...prev]);
-
-      dispatchCampus('anchor_halt', 'comms', `Cleared hold on ${target.company}`, [
+    } catch (err) {
+      setTargets(previousTargets);
+      const msg = err instanceof Error ? err.message : 'Database update failed.';
+      setActionError(`Could not clear hold on ${target.company}: ${msg}`);
+      dispatchCampus('idle', 'comms', `Could not clear hold on ${target.company}`, [
         {
           speaker: 'Sentinel',
-          line: `Final check cleared for ${target.company}. You can apply now.`,
+          line: `Could not clear hold for ${target.company}. Reverted.`,
           highlight: true,
         },
       ]);
-    });
+    }
   }
 
   async function handleLogMatchPlayed(id: string) {
@@ -568,10 +675,12 @@ function CampusWorkspace({
     if (!target) return;
 
     await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+      const nowIso = new Date().toISOString();
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'match_played',
         anchor_hold: false,
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
 
@@ -603,10 +712,12 @@ function CampusWorkspace({
     if (!target) return;
 
     await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+      const nowIso = new Date().toISOString();
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'ping_sent',
         pings_sent: target.pingsSent + 1,
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
 
@@ -633,9 +744,10 @@ function CampusWorkspace({
 
     await runMutation(async () => {
       const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
-      const updated = await updateTargetRow(target.dbId, {
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'gone_dark',
         last_activity_at: fourteenDaysAgo,
+        updated_at: new Date().toISOString(),
       });
       replaceTarget(updated);
 
@@ -654,9 +766,11 @@ function CampusWorkspace({
     if (!target) return;
 
     await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+      const nowIso = new Date().toISOString();
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'clutch_round',
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
 
@@ -686,10 +800,12 @@ function CampusWorkspace({
     if (!target) return;
 
     await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+      const nowIso = new Date().toISOString();
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'round_lost',
         anchor_hold: false,
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
 
@@ -731,9 +847,11 @@ function CampusWorkspace({
     if (!target) return;
 
     await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+      const nowIso = new Date().toISOString();
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'match_won',
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
 
@@ -779,9 +897,11 @@ function CampusWorkspace({
     if (!target || slotsFull) return;
 
     await runMutation(async () => {
-      const updated = await updateTargetRow(target.dbId, {
+      const nowIso = new Date().toISOString();
+      const updated = await updateTargetRow(target.dbId, userId, {
         status: 'target_spotted',
-        last_activity_at: new Date().toISOString(),
+        last_activity_at: nowIso,
+        updated_at: nowIso,
       });
       replaceTarget(updated);
       dispatchCampus('scout_run', 'targets', `Restored ${target.company} to New Jobs`, [
@@ -799,7 +919,7 @@ function CampusWorkspace({
     if (!target) return;
 
     await runMutation(async () => {
-      await deleteTargetRow(target.dbId);
+      await deleteTargetRow(target.dbId, userId);
       setTargets((prev) => prev.filter((t) => t.id !== id));
       dispatchCampus('dodge', 'targets', `Deleted ${target.company}`, [
         {
@@ -809,6 +929,48 @@ function CampusWorkspace({
         },
       ]);
     });
+  }
+
+  // TASK 2: One-time Season 0 CSV import
+  async function handleImportSeasonZero(preview: SeasonZeroPreview): Promise<boolean> {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const updatedProgress = await importSeasonZero(userId, preview);
+      setProgress(updatedProgress);
+      await syncFromSupabase(false);
+
+      dispatchCampus(
+        'clutch_round',
+        'rank',
+        `Season 0 imported (${preview.rowCount} jobs, +${preview.seasonZeroXp} XP)`,
+        [
+          {
+            speaker: 'Sentinel',
+            line: `Season 0 imported once: ${preview.rowCount} jobs, +${preview.seasonZeroXp} XP, +${preview.rejections} armor pieces.`,
+            highlight: true,
+          },
+          {
+            speaker: 'Scout',
+            line: `History loaded cleanly without touching your 10-job inbox limit.`,
+          },
+        ],
+      );
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Season 0 import failed.';
+      setActionError(`Season 0 import failed: ${msg}`);
+      dispatchCampus('idle', 'rank', `Season 0 import failed`, [
+        {
+          speaker: 'Sentinel',
+          line: `Season 0 import failed: ${msg}`,
+          highlight: true,
+        },
+      ]);
+      return false;
+    } finally {
+      setBusy(false);
+    }
   }
 
   const drawerMeta = selectedStation ? DRAWER_COPY[selectedStation] : null;
@@ -1015,11 +1177,26 @@ function CampusWorkspace({
           </div>
 
           <div className="drawer-body">
+            {actionError && (
+              <div className="inline-error" role="alert">
+                <span>{actionError}</span>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => setActionError(null)}
+                  aria-label="Dismiss error"
+                >
+                  <IconClose size={12} />
+                </button>
+              </div>
+            )}
+
             {selectedStation === 'targets' && (
               <TargetBoardScreen
                 targets={targets}
                 slotsFull={slotsFull}
-                pendingScoutCount={pendingScoutCount}
+                scoutSearching={scoutSearching}
+                latestScoutRequest={latestScoutRequest}
                 busy={busy}
                 onRequestScout={() => void handleRequestScout()}
                 onAddManualJob={handleAddManualJob}
@@ -1041,6 +1218,8 @@ function CampusWorkspace({
               <SquadScreen
                 logs={logs}
                 pendingRequests={pendingRequests}
+                scoutSearching={scoutSearching}
+                latestScoutRequest={latestScoutRequest}
                 slotsFull={slotsFull}
                 busy={busy}
                 onRequestScout={() => void handleRequestScout()}
@@ -1051,7 +1230,9 @@ function CampusWorkspace({
             {selectedStation === 'rank' && (
               <RankScreen
                 progress={progress}
+                busy={busy}
                 onUpdateWeeklyQuestTarget={(n) => void handleUpdateWeeklyQuestTarget(n)}
+                onImportSeasonZero={handleImportSeasonZero}
               />
             )}
 

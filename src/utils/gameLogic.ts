@@ -29,14 +29,16 @@ export const RANK_LADDER: RankTier[] = [
   { tier: 8, name: 'Grand Finalist', minXp: 1800 },
 ];
 
-export function getRarity(matchRating: number): RarityTier {
+export function getRarity(matchRating: number | null): RarityTier {
+  if (matchRating === null) return 'Common';
   if (matchRating >= 90) return 'Legendary';
   if (matchRating >= 80) return 'Epic';
   if (matchRating >= 70) return 'Rare';
   return 'Common';
 }
 
-export function getRarityLabel(matchRating: number): string {
+export function getRarityLabel(matchRating: number | null): string {
+  if (matchRating === null || matchRating === 0) return 'Unscored';
   if (matchRating >= 90) return 'Top Match';
   if (matchRating >= 80) return 'Strong';
   if (matchRating >= 70) return 'Good';

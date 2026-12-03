@@ -11,6 +11,9 @@ dist-ssr/
 .env.local
 .env.*.local
 
+# Local job tracker exports
+*.csv
+
 # Logs and editor files
 npm-debug.log*
 .DS_Store

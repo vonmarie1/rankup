@@ -6,6 +6,8 @@ import { formatCostUsd, getAgentStatsFromLog } from '../utils/gameLogic';
 interface SquadScreenProps {
   logs: MatchLogEntry[];
   pendingRequests: AgentRequestItem[];
+  scoutSearching: boolean;
+  latestScoutRequest: AgentRequestItem | null;
   slotsFull: boolean;
   busy: boolean;
   onRequestScout: () => void;
@@ -15,6 +17,8 @@ interface SquadScreenProps {
 export function SquadScreen({
   logs,
   pendingRequests,
+  scoutSearching,
+  latestScoutRequest,
   slotsFull,
   busy,
   onRequestScout,
@@ -22,17 +26,29 @@ export function SquadScreen({
 }: SquadScreenProps) {
   const liveAgents = SQUAD_AGENTS.filter((a) => a.liveInV1);
   const lockedAgents = SQUAD_AGENTS.filter((a) => !a.liveInV1);
+  const scoutFailed = latestScoutRequest?.status === 'failed';
 
   return (
     <div>
       <div className="section-label">
         <span>Active in v1</span>
         <span>
-          {pendingRequests.length > 0
-            ? `${pendingRequests.length} queued`
-            : '2 ready'}
+          {scoutSearching
+            ? 'Scout is searching...'
+            : pendingRequests.length > 0
+              ? `${pendingRequests.length} queued`
+              : '2 ready'}
         </span>
       </div>
+
+      {scoutFailed && (
+        <div className="inline-error" role="alert">
+          <span>
+            Last Scout run failed:{' '}
+            {latestScoutRequest.errorMessage || 'Unknown error from Scout.'}
+          </span>
+        </div>
+      )}
 
       <div className="card-stack">
         {liveAgents.map((agent) => {
@@ -55,7 +71,9 @@ export function SquadScreen({
                     </div>
                   </div>
                 </div>
-                <span className="status-tag status-tag--accent">Active</span>
+                <span className="status-tag status-tag--accent">
+                  {agent.id === 'scout' && scoutSearching ? 'Searching' : 'Active'}
+                </span>
               </div>
 
               <div className="item-meta tabular" style={{ marginTop: 10 }}>
@@ -70,10 +88,14 @@ export function SquadScreen({
                     type="button"
                     className="btn btn--primary btn--sm"
                     onClick={onRequestScout}
-                    disabled={slotsFull || busy}
+                    disabled={slotsFull || scoutSearching || busy}
                   >
                     <IconTarget size={13} />
-                    {slotsFull ? 'Inbox Full (10/10)' : 'Find Jobs'}
+                    {scoutSearching
+                      ? 'Scout is searching...'
+                      : slotsFull
+                        ? 'Inbox Full (10/10)'
+                        : 'Find Jobs'}
                   </button>
                 </div>
               )}
@@ -86,13 +108,17 @@ export function SquadScreen({
         <>
           <div className="section-label">
             <span>Waiting for your laptop (n8n)</span>
-            <span>Polls every 2 min</span>
+            <span>Checks every 15s</span>
           </div>
           <div>
             {pendingRequests.slice(0, 5).map((req) => (
               <div key={req.id} className="spec-row">
                 <span style={{ fontSize: 12.5 }}>
-                  {req.requestType.replace(/_/g, ' ')}
+                  {req.requestType === 'scout_now'
+                    ? 'Scout search'
+                    : req.requestType === 'score_target'
+                      ? 'Score job'
+                      : req.requestType.replace(/_/g, ' ')}
                   {req.targetId ? ` · JOB-${String(req.targetId).padStart(3, '0')}` : ''}
                 </span>
                 <span className="status-tag">{req.status}</span>

@@ -733,6 +733,35 @@ button {
   border-color: var(--ink);
 }
 
+.inline-error {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background-color: var(--terracotta-soft);
+  color: var(--terracotta);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.import-box {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background-color: var(--bg-sand);
+  margin-bottom: 14px;
+}
+
+.import-preview {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
 /* Target / Comms Cards inside Drawer */
 .card-stack {
   display: flex;

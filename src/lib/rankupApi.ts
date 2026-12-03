@@ -4,9 +4,11 @@ import type {
   AgentRequestItem,
   MatchLogEntry,
   PlayerProgress,
+  SeasonZeroPreview,
   TargetItem,
   TargetStatus,
 } from '../types/rankup';
+import { SHARDS_PER_ARMOR_BADGE } from '../utils/gameLogic';
 
 interface DbTargetRow {
   id: number;
@@ -15,7 +17,7 @@ interface DbTargetRow {
   location: string;
   source: string;
   job_url: string | null;
-  match_rating: number;
+  match_rating: number | null;
   status: TargetStatus;
   sentinel_summary: string;
   anchor_hold: boolean;
@@ -59,7 +61,9 @@ interface DbRequestRow {
   request_type: AgentRequestItem['requestType'];
   target_id: number | null;
   status: AgentRequestItem['status'];
+  error_message: string | null;
   created_at: string;
+  processed_at: string | null;
 }
 
 const AGENT_NAMES: Record<AgentId, string> = {
@@ -108,11 +112,11 @@ function mapTarget(row: DbTargetRow): TargetItem {
     location: row.location || 'Unspecified',
     source: row.source || 'Manual',
     jobUrl: row.job_url,
-    matchRating: Number(row.match_rating ?? 0),
+    matchRating: row.match_rating === null ? null : Number(row.match_rating),
     status: row.status,
     spottedAt: formatShortDate(row.spotted_at),
     updatedAt: formatShortDate(row.updated_at),
-    sentinelSummary: row.sentinel_summary || 'Waiting for Sentinel score notes.',
+    sentinelSummary: row.sentinel_summary || 'No fit notes yet.',
     daysSinceLastActivity: daysSince(row.last_activity_at),
     pingsSent: Number(row.pings_sent ?? 0),
     anchorHold: Boolean(row.anchor_hold),
@@ -172,7 +176,9 @@ function mapRequest(row: DbRequestRow): AgentRequestItem {
     requestType: row.request_type,
     targetId: row.target_id,
     status: row.status,
+    errorMessage: row.error_message,
     createdAt: formatShortDate(row.created_at),
+    processedAt: row.processed_at ? formatShortDate(row.processed_at) : null,
   };
 }
 
@@ -188,26 +194,42 @@ export interface WorkspacePayload {
   logs: MatchLogEntry[];
   progress: PlayerProgress;
   pendingRequests: AgentRequestItem[];
+  latestScoutRequest: AgentRequestItem | null;
 }
 
 export async function loadWorkspaceData(userId: string): Promise<WorkspacePayload> {
   const client = requireClient();
 
-  const [targetsRes, logsRes, progressRes, requestsRes] = await Promise.all([
-    client.from('targets').select('*').order('updated_at', { ascending: false }),
-    client.from('match_log').select('*').order('created_at', { ascending: false }).limit(120),
+  const [targetsRes, logsRes, progressRes, requestsRes, latestScoutRes] = await Promise.all([
+    client.from('targets').select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
+    client
+      .from('match_log')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(120),
     client.from('player_progress').select('*').eq('user_id', userId).maybeSingle(),
     client
       .from('agent_requests')
-      .select('id, request_type, target_id, status, created_at')
+      .select('id, request_type, target_id, status, error_message, created_at, processed_at')
+      .eq('user_id', userId)
       .in('status', ['pending', 'processing'])
       .order('created_at', { ascending: false }),
+    client
+      .from('agent_requests')
+      .select('id, request_type, target_id, status, error_message, created_at, processed_at')
+      .eq('user_id', userId)
+      .eq('request_type', 'scout_now')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   if (targetsRes.error) throw new Error(targetsRes.error.message);
   if (logsRes.error) throw new Error(logsRes.error.message);
   if (progressRes.error) throw new Error(progressRes.error.message);
   if (requestsRes.error) throw new Error(requestsRes.error.message);
+  if (latestScoutRes.error) throw new Error(latestScoutRes.error.message);
 
   const currentMonday = getCurrentMondayIso();
   let progressRow = progressRes.data as DbProgressRow | null;
@@ -220,7 +242,6 @@ export async function loadWorkspaceData(userId: string): Promise<WorkspacePayloa
     if (inserted.error) throw new Error(inserted.error.message);
     progressRow = inserted.data as DbProgressRow;
   } else if (progressRow.week_start_date && progressRow.week_start_date < currentMonday) {
-    // Automatic Monday weekly rollover
     const prevTs = Date.parse(`${progressRow.week_start_date}T00:00:00Z`);
     const currTs = Date.parse(`${currentMonday}T00:00:00Z`);
     const daysElapsed = Math.round((currTs - prevTs) / (1000 * 60 * 60 * 24));
@@ -248,6 +269,43 @@ export async function loadWorkspaceData(userId: string): Promise<WorkspacePayloa
     logs: ((logsRes.data ?? []) as DbMatchLogRow[]).map(mapMatchLog),
     progress: mapProgress(progressRow),
     pendingRequests: ((requestsRes.data ?? []) as DbRequestRow[]).map(mapRequest),
+    latestScoutRequest: latestScoutRes.data
+      ? mapRequest(latestScoutRes.data as DbRequestRow)
+      : null,
+  };
+}
+
+export async function pollAgentRequests(userId: string): Promise<{
+  pendingRequests: AgentRequestItem[];
+  latestScoutRequest: AgentRequestItem | null;
+}> {
+  const client = requireClient();
+
+  const [pendingRes, latestScoutRes] = await Promise.all([
+    client
+      .from('agent_requests')
+      .select('id, request_type, target_id, status, error_message, created_at, processed_at')
+      .eq('user_id', userId)
+      .in('status', ['pending', 'processing'])
+      .order('created_at', { ascending: false }),
+    client
+      .from('agent_requests')
+      .select('id, request_type, target_id, status, error_message, created_at, processed_at')
+      .eq('user_id', userId)
+      .eq('request_type', 'scout_now')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (pendingRes.error) throw new Error(pendingRes.error.message);
+  if (latestScoutRes.error) throw new Error(latestScoutRes.error.message);
+
+  return {
+    pendingRequests: ((pendingRes.data ?? []) as DbRequestRow[]).map(mapRequest),
+    latestScoutRequest: latestScoutRes.data
+      ? mapRequest(latestScoutRes.data as DbRequestRow)
+      : null,
   };
 }
 
@@ -282,18 +340,25 @@ export async function createManualTarget(input: {
 
 export async function updateTargetRow(
   dbId: number,
+  userId: string,
   patch: {
     status?: TargetStatus;
     anchor_hold?: boolean;
     pings_sent?: number;
     last_activity_at?: string;
+    updated_at?: string;
   },
 ): Promise<TargetItem> {
   const client = requireClient();
+  const nowIso = new Date().toISOString();
   const { data, error } = await client
     .from('targets')
-    .update(patch)
+    .update({
+      ...patch,
+      updated_at: patch.updated_at ?? nowIso,
+    })
     .eq('id', dbId)
+    .eq('user_id', userId)
     .select('*')
     .single();
 
@@ -301,14 +366,18 @@ export async function updateTargetRow(
   return mapTarget(data as DbTargetRow);
 }
 
-export async function deleteTargetRow(dbId: number): Promise<void> {
+export async function deleteTargetRow(dbId: number, userId: string): Promise<void> {
   const client = requireClient();
-  const { error } = await client.from('targets').delete().eq('id', dbId);
+  const { error } = await client
+    .from('targets')
+    .delete()
+    .eq('id', dbId)
+    .eq('user_id', userId);
   if (error) throw new Error(error.message);
 }
 
 export async function queueAgentRequest(input: {
-  requestType: AgentRequestItem['requestType'];
+  requestType: 'scout_now' | 'score_target';
   targetId?: number | null;
   payload?: Record<string, unknown>;
 }): Promise<AgentRequestItem> {
@@ -321,7 +390,7 @@ export async function queueAgentRequest(input: {
       payload: input.payload ?? {},
       status: 'pending',
     })
-    .select('id, request_type, target_id, status, created_at')
+    .select('id, request_type, target_id, status, error_message, created_at, processed_at')
     .single();
 
   if (error) throw new Error(error.message);
@@ -354,4 +423,82 @@ export async function savePlayerProgress(
 
   if (error) throw new Error(error.message);
   return mapProgress(data as DbProgressRow);
+}
+
+export async function importSeasonZero(
+  userId: string,
+  preview: SeasonZeroPreview,
+): Promise<PlayerProgress> {
+  const client = requireClient();
+
+  // 1. Guard against running twice: re-check season_zero_imported right before writing
+  const checkRes = await client
+    .from('player_progress')
+    .select('*')
+    .eq('user_id', userId)
+    .single();
+
+  if (checkRes.error) {
+    throw new Error(checkRes.error.message);
+  }
+
+  const current = checkRes.data as DbProgressRow;
+  if (current.season_zero_imported) {
+    throw new Error('Season 0 has already been imported and can only run once.');
+  }
+
+  // 2. Upsert targets with onConflict 'user_id,dedupe_key' and ignoreDuplicates
+  const targetRows = preview.rows.map((row) => ({
+    user_id: userId,
+    company: row.company,
+    role: row.role,
+    source: row.source,
+    job_url: row.jobUrl,
+    status: row.status,
+    pings_sent: row.pingsSent,
+    location: 'Remote',
+    match_rating: null,
+    anchor_hold: false,
+    spotted_at: row.lastActivityAt,
+    last_activity_at: row.lastActivityAt,
+    dedupe_key: row.dedupeKey,
+  }));
+
+  const upsertRes = await client.from('targets').upsert(targetRows, {
+    onConflict: 'user_id,dedupe_key',
+    ignoreDuplicates: true,
+  });
+
+  if (upsertRes.error) {
+    throw new Error(upsertRes.error.message);
+  }
+
+  // 3. Update player_progress LAST (never touch weekly_matches_played or streak_weeks)
+  const nextArmorShards = current.armor_shards + preview.rejections;
+  const newlyEarnedBadges =
+    Math.floor(nextArmorShards / SHARDS_PER_ARMOR_BADGE) -
+    Math.floor(current.armor_shards / SHARDS_PER_ARMOR_BADGE);
+
+  const updateRes = await client
+    .from('player_progress')
+    .update({
+      season_zero_imported: true,
+      season_zero_records: preview.rowCount,
+      season_zero_xp: preview.seasonZeroXp,
+      xp: current.xp + preview.seasonZeroXp,
+      armor_shards: nextArmorShards,
+      rejection_armor_badges: current.rejection_armor_badges + newlyEarnedBadges,
+      clutch_rounds_logged: current.clutch_rounds_logged + preview.interviews,
+      pings_logged: current.pings_logged + preview.pings,
+    })
+    .eq('user_id', userId)
+    .eq('season_zero_imported', false)
+    .select('*')
+    .single();
+
+  if (updateRes.error) {
+    throw new Error(updateRes.error.message);
+  }
+
+  return mapProgress(updateRes.data as DbProgressRow);
 }

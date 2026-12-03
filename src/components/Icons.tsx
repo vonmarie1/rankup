@@ -178,6 +178,16 @@ export function IconCenter({ size = 15 }: IconProps) {
   );
 }
 
+export function IconUpload({ size = 14 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...strokeProps}>
+      <path d="M12 16V4" />
+      <polyline points="7,9 12,4 17,9" />
+      <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+    </svg>
+  );
+}
+
 export function AgentGlyph({ agentId, size = 17 }: { agentId: AgentId; size?: number }) {
   switch (agentId) {
     case 'scout':

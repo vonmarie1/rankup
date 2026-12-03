@@ -51,7 +51,7 @@ export interface TargetItem {
   location: string;
   source: string;
   jobUrl?: string | null;
-  matchRating: number;
+  matchRating: number | null;
   status: TargetStatus;
   spottedAt: string;
   updatedAt: string;
@@ -66,7 +66,41 @@ export interface AgentRequestItem {
   requestType: 'scout_now' | 'lock_in' | 'dodge' | 'release_anchor_halt' | 'score_target';
   targetId: number | null;
   status: 'pending' | 'processing' | 'done' | 'failed';
+  errorMessage: string | null;
   createdAt: string;
+  processedAt: string | null;
+}
+
+export type SeasonZeroStatus =
+  | 'match_played'
+  | 'gone_dark'
+  | 'round_lost'
+  | 'clutch_round'
+  | 'dodged';
+
+export interface SeasonZeroRow {
+  company: string;
+  role: string;
+  source: string;
+  jobUrl: string | null;
+  oldStatus: string;
+  status: SeasonZeroStatus;
+  applied: number;
+  reachedInterview: number;
+  pingsSent: number;
+  lastActivityAt: string;
+  dedupeKey: string;
+}
+
+export interface SeasonZeroPreview {
+  fileName: string;
+  rows: SeasonZeroRow[];
+  rowCount: number;
+  applied: number;
+  interviews: number;
+  pings: number;
+  rejections: number;
+  seasonZeroXp: number;
 }
 
 export interface MatchLogEntry {
