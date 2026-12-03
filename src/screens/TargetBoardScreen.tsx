@@ -45,6 +45,8 @@ interface TargetBoardScreenProps {
   onLogClutchRound: (id: string) => void;
   onLogRoundLost: (id: string) => void;
   onLogMatchWon: (id: string) => void;
+  onRestoreTarget: (id: string) => void;
+  onDeleteTarget: (id: string) => void;
 }
 
 const SCORE_FILTERS: Array<{ value: RarityFilter; label: string }> = [
@@ -71,10 +73,13 @@ export function TargetBoardScreen({
   onLogClutchRound,
   onLogRoundLost,
   onLogMatchWon,
+  onRestoreTarget,
+  onDeleteTarget,
 }: TargetBoardScreenProps) {
   const [tab, setTab] = useState<BoardTab>('spotted');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('All');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
@@ -462,6 +467,50 @@ export function TargetBoardScreen({
                         Rejected (+5 XP)
                       </button>
                     </>
+                  )}
+
+                  {target.status === 'dodged' && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={() => onRestoreTarget(target.id)}
+                      disabled={busy || slotsFull}
+                    >
+                      {slotsFull ? 'Inbox Full' : 'Restore'}
+                    </button>
+                  )}
+
+                  {confirmDeleteId === target.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          onDeleteTarget(target.id);
+                        }}
+                        disabled={busy}
+                      >
+                        Confirm Delete
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      style={{ marginLeft: 'auto', color: 'var(--ink-muted)' }}
+                      onClick={() => setConfirmDeleteId(target.id)}
+                      disabled={busy}
+                    >
+                      Delete
+                    </button>
                   )}
                 </div>
               </article>

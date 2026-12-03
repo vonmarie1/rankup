@@ -15,6 +15,8 @@ import {
 import { SQUAD_AGENTS } from './data/mockData';
 import {
   createManualTarget,
+  deleteTargetRow,
+  getCurrentMondayIso,
   loadWorkspaceData,
   queueAgentRequest,
   savePlayerProgress,
@@ -51,6 +53,7 @@ const EMPTY_PROGRESS: PlayerProgress = {
   xp: 0,
   weeklyMatchesPlayed: 0,
   weeklyQuestTarget: 7,
+  weekStartDate: getCurrentMondayIso(),
   streakWeeks: 0,
   armorShards: 0,
   rejectionArmorBadges: 0,
@@ -771,6 +774,43 @@ function CampusWorkspace({
     });
   }
 
+  async function handleRestoreTarget(id: string) {
+    const target = targets.find((t) => t.id === id);
+    if (!target || slotsFull) return;
+
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'target_spotted',
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
+      dispatchCampus('scout_run', 'targets', `Restored ${target.company} to New Jobs`, [
+        {
+          speaker: 'Scout',
+          line: `Moved ${target.company} back to New Jobs (${spottedCount + 1}/${MAX_SPOTTED_SLOTS}).`,
+          highlight: true,
+        },
+      ]);
+    });
+  }
+
+  async function handleDeleteTarget(id: string) {
+    const target = targets.find((t) => t.id === id);
+    if (!target) return;
+
+    await runMutation(async () => {
+      await deleteTargetRow(target.dbId);
+      setTargets((prev) => prev.filter((t) => t.id !== id));
+      dispatchCampus('dodge', 'targets', `Deleted ${target.company}`, [
+        {
+          speaker: 'Scout',
+          line: `Removed ${target.company} from your database.`,
+          highlight: true,
+        },
+      ]);
+    });
+  }
+
   const drawerMeta = selectedStation ? DRAWER_COPY[selectedStation] : null;
   const lockedAgent = selectedStation
     ? SQUAD_AGENTS.find((a) => a.id === selectedStation && !a.liveInV1)
@@ -992,6 +1032,8 @@ function CampusWorkspace({
                 onLogClutchRound={(id) => void handleLogClutchRound(id)}
                 onLogRoundLost={(id) => void handleLogRoundLost(id)}
                 onLogMatchWon={(id) => void handleLogMatchWon(id)}
+                onRestoreTarget={(id) => void handleRestoreTarget(id)}
+                onDeleteTarget={(id) => void handleDeleteTarget(id)}
               />
             )}
 

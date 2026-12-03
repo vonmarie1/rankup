@@ -119,6 +119,7 @@ create table public.player_progress (
   xp integer not null default 0 check (xp >= 0),
   weekly_matches_played integer not null default 0 check (weekly_matches_played >= 0),
   weekly_quest_target smallint not null default 7 check (weekly_quest_target between 5 and 10),
+  week_start_date date not null default date_trunc('week', current_date)::date,
   streak_weeks integer not null default 0 check (streak_weeks >= 0),
   armor_shards integer not null default 0 check (armor_shards >= 0),
   rejection_armor_badges integer not null default 0 check (rejection_armor_badges >= 0),

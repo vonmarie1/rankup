@@ -99,6 +99,7 @@ export interface PlayerProgress {
   xp: number;
   weeklyMatchesPlayed: number;
   weeklyQuestTarget: number;
+  weekStartDate: string;
   streakWeeks: number;
   armorShards: number;
   rejectionArmorBadges: number;

@@ -43,7 +43,7 @@ export function RankScreen({
       </div>
 
       <div className="section-label">
-        <span>Weekly Goal (5-10 apps)</span>
+        <span>Weekly Goal (resets Mondays)</span>
         <span>
           {progress.weeklyMatchesPlayed}/{progress.weeklyQuestTarget} ({progress.streakWeeks}w streak)
         </span>

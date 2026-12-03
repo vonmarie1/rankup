@@ -42,6 +42,7 @@ interface DbProgressRow {
   xp: number;
   weekly_matches_played: number;
   weekly_quest_target: number;
+  week_start_date: string;
   streak_weeks: number;
   armor_shards: number;
   rejection_armor_badges: number;
@@ -132,12 +133,24 @@ function mapMatchLog(row: DbMatchLogRow): MatchLogEntry {
   };
 }
 
+export function getCurrentMondayIso(date = new Date()): string {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 function mapProgress(row: DbProgressRow): PlayerProgress {
   return {
     season: row.season,
     xp: row.xp,
     weeklyMatchesPlayed: row.weekly_matches_played,
     weeklyQuestTarget: row.weekly_quest_target,
+    weekStartDate: row.week_start_date,
     streakWeeks: row.streak_weeks,
     armorShards: row.armor_shards,
     rejectionArmorBadges: row.rejection_armor_badges,
@@ -196,15 +209,38 @@ export async function loadWorkspaceData(userId: string): Promise<WorkspacePayloa
   if (progressRes.error) throw new Error(progressRes.error.message);
   if (requestsRes.error) throw new Error(requestsRes.error.message);
 
+  const currentMonday = getCurrentMondayIso();
   let progressRow = progressRes.data as DbProgressRow | null;
   if (!progressRow) {
     const inserted = await client
       .from('player_progress')
-      .insert({ user_id: userId })
+      .insert({ user_id: userId, week_start_date: currentMonday })
       .select('*')
       .single();
     if (inserted.error) throw new Error(inserted.error.message);
     progressRow = inserted.data as DbProgressRow;
+  } else if (progressRow.week_start_date && progressRow.week_start_date < currentMonday) {
+    // Automatic Monday weekly rollover
+    const prevTs = Date.parse(`${progressRow.week_start_date}T00:00:00Z`);
+    const currTs = Date.parse(`${currentMonday}T00:00:00Z`);
+    const daysElapsed = Math.round((currTs - prevTs) / (1000 * 60 * 60 * 24));
+    const hitPreviousGoal = progressRow.weekly_matches_played >= progressRow.weekly_quest_target;
+    const nextStreak = daysElapsed <= 7 && hitPreviousGoal ? progressRow.streak_weeks : 0;
+
+    const rolled = await client
+      .from('player_progress')
+      .update({
+        weekly_matches_played: 0,
+        streak_weeks: nextStreak,
+        week_start_date: currentMonday,
+      })
+      .eq('user_id', userId)
+      .select('*')
+      .single();
+
+    if (!rolled.error && rolled.data) {
+      progressRow = rolled.data as DbProgressRow;
+    }
   }
 
   return {
@@ -265,6 +301,12 @@ export async function updateTargetRow(
   return mapTarget(data as DbTargetRow);
 }
 
+export async function deleteTargetRow(dbId: number): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.from('targets').delete().eq('id', dbId);
+  if (error) throw new Error(error.message);
+}
+
 export async function queueAgentRequest(input: {
   requestType: AgentRequestItem['requestType'];
   targetId?: number | null;
@@ -298,6 +340,7 @@ export async function savePlayerProgress(
       xp: progress.xp,
       weekly_matches_played: progress.weeklyMatchesPlayed,
       weekly_quest_target: progress.weeklyQuestTarget,
+      week_start_date: progress.weekStartDate || getCurrentMondayIso(),
       streak_weeks: progress.streakWeeks,
       armor_shards: progress.armorShards,
       rejection_armor_badges: progress.rejectionArmorBadges,
