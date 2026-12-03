@@ -8,7 +8,12 @@ import {
   IconTarget,
 } from '../components/Icons';
 import type { RarityTier, TargetItem } from '../types/rankup';
-import { MAX_SPOTTED_SLOTS, getRarity, getStatusLabel } from '../utils/gameLogic';
+import {
+  MAX_SPOTTED_SLOTS,
+  getRarity,
+  getRarityLabel,
+  getStatusLabel,
+} from '../utils/gameLogic';
 
 type BoardTab = 'spotted' | 'active' | 'closed';
 type RarityFilter = 'All' | RarityTier;
@@ -29,12 +34,12 @@ interface TargetBoardScreenProps {
   onLogMatchWon: (id: string) => void;
 }
 
-const RARITIES: Array<{ value: RarityFilter; label: string }> = [
-  { value: 'All', label: 'All' },
-  { value: 'Legendary', label: '90+ Legendary' },
-  { value: 'Epic', label: '80-89 Epic' },
-  { value: 'Rare', label: '70-79 Rare' },
-  { value: 'Common', label: '<70 Common' },
+const SCORE_FILTERS: Array<{ value: RarityFilter; label: string }> = [
+  { value: 'All', label: 'All scores' },
+  { value: 'Legendary', label: '90+ Top Match' },
+  { value: 'Epic', label: '80-89 Strong' },
+  { value: 'Rare', label: '70-79 Good' },
+  { value: 'Common', label: 'Under 70 Low' },
 ];
 
 export function TargetBoardScreen({
@@ -73,7 +78,7 @@ export function TargetBoardScreen({
       <div className="slot-strip tabular">
         <div>
           <div style={{ fontSize: 12, fontWeight: 600 }}>
-            Board slots ({spotted.length}/{MAX_SPOTTED_SLOTS})
+            Job inbox ({spotted.length}/{MAX_SPOTTED_SLOTS} max)
           </div>
           <div className="slot-pips" style={{ marginTop: 5 }} aria-hidden="true">
             {Array.from({ length: MAX_SPOTTED_SLOTS }).map((_, idx) => (
@@ -94,11 +99,11 @@ export function TargetBoardScreen({
           disabled={!canRunMockScout || slotsFull}
         >
           <IconTarget size={13} />
-          {slotsFull ? 'Full 10/10' : canRunMockScout ? 'Scout Run' : 'Queue Empty'}
+          {slotsFull ? 'Full 10/10' : canRunMockScout ? 'Find Jobs' : 'No More Sample Jobs'}
         </button>
       </div>
 
-      <div className="pill-tabs" role="tablist" aria-label="Target board views">
+      <div className="pill-tabs" role="tablist" aria-label="Job list views">
         <button
           type="button"
           role="tab"
@@ -106,7 +111,7 @@ export function TargetBoardScreen({
           className={`pill-tab ${tab === 'spotted' ? 'pill-tab--active' : ''}`}
           onClick={() => setTab('spotted')}
         >
-          Target spotted ({spotted.length})
+          New Jobs ({spotted.length})
         </button>
         <button
           type="button"
@@ -115,7 +120,7 @@ export function TargetBoardScreen({
           className={`pill-tab ${tab === 'active' ? 'pill-tab--active' : ''}`}
           onClick={() => setTab('active')}
         >
-          Active ({active.length})
+          In Progress ({active.length})
         </button>
         <button
           type="button"
@@ -124,12 +129,12 @@ export function TargetBoardScreen({
           className={`pill-tab ${tab === 'closed' ? 'pill-tab--active' : ''}`}
           onClick={() => setTab('closed')}
         >
-          Closed ({closed.length})
+          Finished ({closed.length})
         </button>
       </div>
 
-      <div className="chip-row" aria-label="Filter by rarity">
-        {RARITIES.map((item) => (
+      <div className="chip-row" aria-label="Filter by fit score">
+        {SCORE_FILTERS.map((item) => (
           <button
             key={item.value}
             type="button"
@@ -142,26 +147,27 @@ export function TargetBoardScreen({
       </div>
 
       {visible.length === 0 ? (
-        <div className="empty-note">No targets in this view.</div>
+        <div className="empty-note">No jobs in this view.</div>
       ) : (
         <div className="card-stack">
           {visible.map((target) => {
             const rarity = getRarity(target.matchRating);
-            const isLegendary = rarity === 'Legendary';
-            const isEpic = rarity === 'Epic';
+            const scoreLabel = getRarityLabel(target.matchRating);
+            const isTop = rarity === 'Legendary';
+            const isStrong = rarity === 'Epic';
 
             return (
               <article
                 key={target.id}
-                className={`item-card ${isLegendary ? 'item-card--legendary' : ''}`}
+                className={`item-card ${isTop ? 'item-card--legendary' : ''}`}
               >
                 <div className="item-top">
                   <div>
                     <div className="item-company">{target.company}</div>
                     <div className="item-role">{target.role}</div>
                     <div className="item-meta">
-                      <span>{target.code}</span>
                       <span>{target.location}</span>
+                      <span>{target.source}</span>
                       <span
                         className={`status-tag ${
                           target.anchorHold
@@ -171,23 +177,23 @@ export function TargetBoardScreen({
                               : ''
                         }`}
                       >
-                        {target.anchorHold ? 'Anchor halt' : getStatusLabel(target.status)}
+                        {target.anchorHold ? 'Needs Final Check' : getStatusLabel(target.status)}
                       </span>
                     </div>
                   </div>
 
                   <div
                     className={`rating-badge tabular ${
-                      isLegendary
+                      isTop
                         ? 'rating-badge--legendary'
-                        : isEpic
+                        : isStrong
                           ? 'rating-badge--epic'
                           : ''
                     }`}
-                    title="Match rating"
+                    title="Fit score out of 100"
                   >
                     <div className="rating-val">{target.matchRating}</div>
-                    <div className="rating-tier">{rarity}</div>
+                    <div className="rating-tier">{scoreLabel}</div>
                   </div>
                 </div>
 
@@ -202,7 +208,7 @@ export function TargetBoardScreen({
                         onClick={() => onLockIn(target.id)}
                       >
                         <IconCheck size={12} />
-                        Lock in
+                        Approve
                       </button>
                       <button
                         type="button"
@@ -210,7 +216,7 @@ export function TargetBoardScreen({
                         onClick={() => onDodge(target.id)}
                       >
                         <IconClose size={12} />
-                        Dodge
+                        Skip
                       </button>
                     </>
                   )}
@@ -222,7 +228,7 @@ export function TargetBoardScreen({
                       onClick={() => onClearAnchorHalt(target.id)}
                     >
                       <IconHalt size={12} />
-                      Release Anchor halt
+                      Clear Hold
                     </button>
                   )}
 
@@ -233,7 +239,7 @@ export function TargetBoardScreen({
                       onClick={() => onLogMatchPlayed(target.id)}
                     >
                       <IconCheck size={12} />
-                      Match played (+10 XP)
+                      Mark Applied (+10 XP)
                     </button>
                   )}
 
@@ -246,7 +252,7 @@ export function TargetBoardScreen({
                         className="btn btn--accent btn--sm"
                         onClick={() => onLogClutchRound(target.id)}
                       >
-                        Clutch round (+50)
+                        Got Interview (+50 XP)
                       </button>
                       <button
                         type="button"
@@ -254,7 +260,7 @@ export function TargetBoardScreen({
                         onClick={() => onLogPingSent(target.id)}
                       >
                         <IconPing size={12} />
-                        Ping sent (+5)
+                        Sent Follow-Up (+5 XP)
                       </button>
                       {target.status !== 'gone_dark' && (
                         <button
@@ -262,7 +268,7 @@ export function TargetBoardScreen({
                           className="btn btn--ghost btn--sm"
                           onClick={() => onMarkGoneDark(target.id)}
                         >
-                          Gone dark
+                          No Reply (14d)
                         </button>
                       )}
                       <button
@@ -271,7 +277,7 @@ export function TargetBoardScreen({
                         onClick={() => onLogRoundLost(target.id)}
                       >
                         <IconShield size={12} />
-                        Round lost (+5)
+                        Rejected (+5 XP)
                       </button>
                     </>
                   )}
@@ -283,14 +289,14 @@ export function TargetBoardScreen({
                         className="btn btn--accent btn--sm"
                         onClick={() => onLogMatchWon(target.id)}
                       >
-                        Match won, season complete
+                        Got Offer
                       </button>
                       <button
                         type="button"
                         className="btn btn--ghost btn--sm"
                         onClick={() => onLogRoundLost(target.id)}
                       >
-                        Round lost (+5)
+                        Rejected (+5 XP)
                       </button>
                     </>
                   )}

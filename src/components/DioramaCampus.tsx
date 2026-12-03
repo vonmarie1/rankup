@@ -19,8 +19,8 @@ interface StationMeta {
 export const CAMPUS_STATIONS: StationMeta[] = [
   {
     id: 'targets',
-    label: 'Scout Outpost',
-    shortRole: 'Job hunting',
+    label: 'Scout (Finder)',
+    shortRole: 'Finder',
     x: -4.8,
     z: 1.8,
     doorX: -3.2,
@@ -30,8 +30,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'squad',
-    label: 'Sentinel Tower',
-    shortRole: 'Fit & Squad',
+    label: 'Sentinel (Scorer)',
+    shortRole: 'Scorer',
     x: 4.8,
     z: 1.8,
     doorX: 3.2,
@@ -41,8 +41,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'comms',
-    label: 'Comms Post',
-    shortRole: 'Needs you',
+    label: 'Inbox (Actions)',
+    shortRole: 'Actions',
     x: 0.0,
     z: 4.5,
     doorX: 0.0,
@@ -52,8 +52,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'rank',
-    label: 'Rank Hall',
-    shortRole: 'XP & Armor',
+    label: 'Progress (Rank)',
+    shortRole: 'Rank',
     x: -4.2,
     z: -3.1,
     doorX: -2.7,
@@ -63,8 +63,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'log',
-    label: 'Log Archive',
-    shortRole: 'Match log',
+    label: 'Activity (History)',
+    shortRole: 'History',
     x: 4.2,
     z: -3.1,
     doorX: 2.7,
@@ -74,8 +74,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'support',
-    label: 'Support',
-    shortRole: 'CV tailor',
+    label: 'Support (Tailor)',
+    shortRole: 'Tailor',
     x: -2.2,
     z: -5.3,
     doorX: -2.0,
@@ -85,8 +85,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'checker',
-    label: 'Checker',
-    shortRole: 'CV check',
+    label: 'Checker (Reviewer)',
+    shortRole: 'Reviewer',
     x: 0.0,
     z: -5.6,
     doorX: 0.0,
@@ -96,8 +96,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'anchor',
-    label: 'Anchor',
-    shortRole: 'Final check',
+    label: 'Anchor (Approver)',
+    shortRole: 'Approver',
     x: 2.2,
     z: -5.3,
     doorX: 2.0,
@@ -107,7 +107,7 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'entry',
-    label: 'Entry',
+    label: 'Entry (Applier)',
     shortRole: 'Applier',
     x: -6.9,
     z: -0.9,
@@ -118,8 +118,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'intel',
-    label: 'Intel',
-    shortRole: 'Status check',
+    label: 'Intel (Tracker)',
+    shortRole: 'Tracker',
     x: 6.9,
     z: -0.9,
     doorX: 5.6,
@@ -129,8 +129,8 @@ export const CAMPUS_STATIONS: StationMeta[] = [
   },
   {
     id: 'squad_leader',
-    label: 'Squad leader',
-    shortRole: 'Orchestrator',
+    label: 'Leader (Manager)',
+    shortRole: 'Manager',
     x: 0.0,
     z: -2.6,
     doorX: 0.0,
@@ -310,12 +310,13 @@ export function DioramaCampus({
 }: DioramaCampusProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const pinRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const youBadgeRef = useRef<HTMLDivElement | null>(null);
   const scoutBubbleRef = useRef<HTMLDivElement | null>(null);
   const sentinelBubbleRef = useRef<HTMLDivElement | null>(null);
 
   const [bubbleText, setBubbleText] = useState<{ scout: string; sentinel: string }>({
-    scout: 'Scout online. 4/10 slots open.',
-    sentinel: 'Sentinel ready. Rating targets.',
+    scout: 'Ready to find jobs (4/10 open).',
+    sentinel: 'Ready to score new jobs.',
   });
 
   const nightRef = useRef(nightMode);
@@ -1177,6 +1178,14 @@ export function DioramaCampus({
       });
 
       projectToElement(
+        youBadgeRef.current,
+        youRig.group.position.x,
+        youRig.group.position.y + 1.48,
+        youRig.group.position.z,
+        w,
+        h,
+      );
+      projectToElement(
         scoutBubbleRef.current,
         scoutRig.group.position.x,
         scoutRig.group.position.y + 1.55,
@@ -1260,13 +1269,17 @@ export function DioramaCampus({
           );
         })}
 
+        <div ref={youBadgeRef} className="player-v-badge" aria-label="You (Vonmar)">
+          V
+        </div>
+
         <div ref={scoutBubbleRef} className="worker-bubble worker-bubble--scout">
-          <span className="worker-bubble-speaker">Scout</span>
+          <span className="worker-bubble-speaker">Scout (Finder)</span>
           {bubbleText.scout}
         </div>
 
         <div ref={sentinelBubbleRef} className="worker-bubble">
-          <span className="worker-bubble-speaker">Sentinel</span>
+          <span className="worker-bubble-speaker">Sentinel (Scorer)</span>
           {bubbleText.sentinel}
         </div>
       </div>

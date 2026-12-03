@@ -202,6 +202,29 @@ button {
   color: #f3c4ad;
 }
 
+/* Circular V marker floating above Vonmar's 3D figure */
+.player-v-badge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background-color: var(--ink);
+  color: var(--bg-cream);
+  border: 2.5px solid var(--bg-card);
+  box-shadow: var(--shadow-pin);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 12;
+}
+
 /* Floating Top HUD Pills (Lanternwick rhythm) */
 .hud-top-left {
   position: absolute;

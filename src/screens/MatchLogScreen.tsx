@@ -21,8 +21,8 @@ export function MatchLogScreen({ logs }: MatchLogScreenProps) {
           {(
             [
               { id: 'all', label: `All (${logs.length})` },
-              { id: 'scout', label: 'Scout' },
-              { id: 'sentinel', label: 'Sentinel' },
+              { id: 'scout', label: 'Scout (Finder)' },
+              { id: 'sentinel', label: 'Sentinel (Scorer)' },
             ] as const
           ).map((item) => (
             <button
@@ -45,7 +45,7 @@ export function MatchLogScreen({ logs }: MatchLogScreenProps) {
           <div key={entry.id} className="log-item">
             <div className="log-top">
               <span style={{ fontWeight: 600 }}>
-                {entry.agentName} · {entry.model}
+                {entry.agentName} ({entry.agentId === 'scout' ? 'Finder' : 'Scorer'}) · {entry.model}
               </span>
               <span style={{ color: 'var(--ink-muted)' }}>
                 {entry.time} · {formatCostUsd(entry.costUsd)}

@@ -19,7 +19,7 @@ export function CommsScreen({
   onLogRoundLost,
 }: CommsScreenProps) {
   if (items.length === 0) {
-    return <div className="empty-note">Comms clear. Nothing waiting on you right now.</div>;
+    return <div className="empty-note">All clear. Nothing waiting on you right now.</div>;
   }
 
   return (
@@ -33,7 +33,6 @@ export function CommsScreen({
             <span className={`status-tag ${item.urgent ? 'status-tag--warn' : ''}`}>
               {item.label}
             </span>
-            <span>{item.targetCode}</span>
           </div>
 
           <div className="item-company">{item.title}</div>
@@ -47,7 +46,7 @@ export function CommsScreen({
                 onClick={() => onClearAnchorHalt(item.targetId)}
               >
                 <IconHalt size={12} />
-                Release Anchor halt
+                Clear Hold
               </button>
             )}
 
@@ -59,7 +58,7 @@ export function CommsScreen({
                   onClick={() => onLogPingSent(item.targetId)}
                 >
                   <IconPing size={12} />
-                  Ping sent (+5 XP)
+                  Sent Follow-Up (+5 XP)
                 </button>
                 <button
                   type="button"
@@ -67,7 +66,7 @@ export function CommsScreen({
                   onClick={() => onLogRoundLost(item.targetId)}
                 >
                   <IconShield size={12} />
-                  Round lost
+                  Rejected
                 </button>
               </>
             )}
@@ -80,7 +79,7 @@ export function CommsScreen({
                   onClick={() => onLockIn(item.targetId)}
                 >
                   <IconCheck size={12} />
-                  Lock in
+                  Approve
                 </button>
                 <button
                   type="button"
@@ -88,7 +87,7 @@ export function CommsScreen({
                   onClick={() => onDodge(item.targetId)}
                 >
                   <IconClose size={12} />
-                  Dodge
+                  Skip
                 </button>
               </>
             )}

@@ -29,25 +29,17 @@ Rankup is Vonmar's job-hunt pipeline shown as a gamified web app. This repo is t
 - No neon, glassmorphism, heavy gradients, or generic "AI-looking" effects.
 - No assets, names, logos, fonts, sounds or characters from any real game. Everything is original.
 
-## Game wording (use these words in the UI)
-| Real thing | In the app |
-|---|---|
-| Job found | Target spotted |
-| Fit score | Match rating |
-| Approve / skip | Lock in / Dodge |
-| Application sent | Match played |
-| Rejected | Round lost (+5 XP, armor shard) |
-| No reply in 14 days | Gone dark |
-| Follow-up sent | Ping sent |
-| Interview | Clutch round |
-| Offer | Match won, season complete |
-| Needs-you tray | Comms |
-| Final check hold | Anchor halt |
+## UI wording (plain, non-technical, non-gaming labels)
+- Use plain everyday English on buttons, tabs, and statuses so every action is obvious at a glance:
+  - `Find Jobs` (request Scout run), `Approve` / `Skip`, `Clear Hold` (final check hold), `Mark Applied` (+10 XP), `Sent Follow-Up` (+5 XP), `No Reply (14d)`, `Got Interview` (+50 XP), `Rejected` (+5 XP, +1 armor shard), `Got Offer`.
+  - Top sections: `Jobs` (`New Jobs`, `In Progress`, `Finished`), `Team`, `Progress`, `Inbox`, `Activity`.
+- Show a 1-word function in parentheses beside every Squad role:
+  - `Scout (Finder)`, `Sentinel (Scorer)`, `Support (Tailor)`, `Checker (Reviewer)`, `Anchor (Approver)`, `Entry (Applier)`, `Intel (Tracker)`, `Squad leader (Manager)`.
 
-Rarity by match rating: Common under 70 · Rare 70–79 · Epic 80–89 · Legendary 90+.
+Fit score bands: Low under 70 · Good 70–79 · Strong 80–89 · Top Match 90+.
 
 ## Squad (agents shown in the app)
-Scout (finder), Sentinel (fit checker), Support (CV tailor), Checker (CV check), Anchor (final check), Entry (applier), Intel (status checker), Squad leader (orchestrator). In v1 only Scout and Sentinel are live; show the others as locked or "coming in v2".
+Scout (Finder), Sentinel (Scorer), Support (Tailor), Checker (Reviewer), Anchor (Approver), Entry (Applier), Intel (Tracker), Squad leader (Manager). In v1 only Scout and Sentinel are live; show the others as locked or "coming in v2".
 
 ## Game mechanics
 XP: applying +10, follow-up +5, interview +50, rejection +5. Levels, original rank ladder, weekly quest (5–10 applications), streak (weeks the quest is hit), badges, rejection armor (10 shards = badge), squad stats per agent from the Match log. XP rewards quality, not mass applying. No leaderboard.

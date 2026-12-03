@@ -24,8 +24,8 @@ export function SquadScreen({
   return (
     <div>
       <div className="section-label">
-        <span>Live in v1</span>
-        <span>2 online</span>
+        <span>Active in v1</span>
+        <span>2 working</span>
       </div>
 
       <div className="card-stack">
@@ -39,17 +39,23 @@ export function SquadScreen({
                     <AgentGlyph agentId={agent.id} size={16} />
                   </span>
                   <div>
-                    <div className="item-company">{agent.name}</div>
-                    <div className="item-role">{agent.role}</div>
+                    <div className="item-company">
+                      {agent.name} ({agent.role})
+                    </div>
+                    <div className="item-role">
+                      {agent.id === 'scout'
+                        ? 'Finds open jobs for your inbox'
+                        : 'Grades each job from 0 to 100'}
+                    </div>
                   </div>
                 </div>
-                <span className="status-tag status-tag--accent">Live</span>
+                <span className="status-tag status-tag--accent">Active</span>
               </div>
 
               <div className="item-meta tabular" style={{ marginTop: 10 }}>
                 <span>Runs: {stats.runs}</span>
                 <span>Cost: {formatCostUsd(stats.totalCostUsd)}</span>
-                <span>Model: {agent.model}</span>
+                <span>AI: {agent.model}</span>
               </div>
 
               {agent.id === 'scout' && (
@@ -61,7 +67,7 @@ export function SquadScreen({
                     disabled={!canRunMockScout || slotsFull}
                   >
                     <IconTarget size={13} />
-                    {slotsFull ? 'Board Full (10/10)' : canRunMockScout ? 'Scout Run' : 'Queue Empty'}
+                    {slotsFull ? 'Inbox Full (10/10)' : canRunMockScout ? 'Find Jobs' : 'No More Sample Jobs'}
                   </button>
                 </div>
               )}
@@ -71,7 +77,7 @@ export function SquadScreen({
       </div>
 
       <div className="section-label">
-        <span>Locked plots</span>
+        <span>Locked roles</span>
         <span>Coming in v2</span>
       </div>
 
@@ -79,8 +85,9 @@ export function SquadScreen({
         {lockedAgents.map((agent) => (
           <div key={agent.id} className="spec-row">
             <div>
-              <div style={{ fontWeight: 600 }}>{agent.name}</div>
-              <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{agent.role}</div>
+              <div style={{ fontWeight: 600 }}>
+                {agent.name} ({agent.role})
+              </div>
             </div>
             <button
               type="button"

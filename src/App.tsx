@@ -41,7 +41,7 @@ import {
   formatTimeStamp,
   getLevelFromXp,
   getRankInfo,
-  getRarity,
+  getRarityLabel,
 } from './utils/gameLogic';
 
 export function App() {
@@ -57,64 +57,64 @@ const DRAWER_COPY: Record<
   { kicker: string; title: string; subtitle: string; locked?: boolean }
 > = {
   targets: {
-    kicker: 'Station 01 · Job Hunting',
-    title: 'Scout Outpost',
-    subtitle: 'Review Target spotted roles, Lock in or Dodge, and log match results.',
+    kicker: 'Station 01 · Finder',
+    title: 'Scout (Finder)',
+    subtitle: 'Review newly found jobs, approve or skip them, and track your applications.',
   },
   squad: {
-    kicker: 'Station 02 · Fit & Roster',
-    title: 'Sentinel Tower',
-    subtitle: 'Only Scout and Sentinel are live in v1. Six role plots unlock in v2.',
+    kicker: 'Station 02 · Scorer',
+    title: 'Sentinel (Scorer)',
+    subtitle: 'See who is working for you now (v1) and which roles unlock later (v2).',
   },
   comms: {
-    kicker: 'Station 03 · Needs You',
-    title: 'Comms Post',
-    subtitle: 'Anchor halt holds, Gone dark threads, and 70+ Target spotted calls.',
+    kicker: 'Station 03 · Actions',
+    title: 'Inbox (Actions)',
+    subtitle: 'Everything waiting on your decision: holds, quiet applications, and top matches.',
   },
   rank: {
-    kicker: 'Station 04 · Progression',
-    title: 'Rank Hall',
-    subtitle: 'Solo rank ladder, weekly quest discipline, Rejection Armor, and Season 0.',
+    kicker: 'Station 04 · Rank',
+    title: 'Progress (Rank)',
+    subtitle: 'Your personal rank, weekly application goal, and rejection armor.',
   },
   log: {
-    kicker: 'Station 05 · Telemetry',
-    title: 'Log Archive',
-    subtitle: 'Every agent action with timestamp, model, cost, result, and reason.',
+    kicker: 'Station 05 · History',
+    title: 'Activity (History)',
+    subtitle: 'Every run by your helpers with time, AI model, cost, result, and reason.',
   },
   support: {
-    kicker: 'Locked Plot · Coming in v2',
-    title: 'Support Studio',
-    subtitle: 'CV tailor workstation. Locked until v2.',
+    kicker: 'Locked · Coming in v2',
+    title: 'Support (Tailor)',
+    subtitle: 'Tailors your resume for approved jobs. Coming in v2.',
     locked: true,
   },
   checker: {
-    kicker: 'Locked Plot · Coming in v2',
-    title: 'Checker Desk',
-    subtitle: 'CV check workstation. Locked until v2.',
+    kicker: 'Locked · Coming in v2',
+    title: 'Checker (Reviewer)',
+    subtitle: 'Double-checks your resume before sending. Coming in v2.',
     locked: true,
   },
   anchor: {
-    kicker: 'Locked Plot · Coming in v2',
-    title: 'Anchor Gate',
-    subtitle: 'Final check hold station. Locked until v2.',
+    kicker: 'Locked · Coming in v2',
+    title: 'Anchor (Approver)',
+    subtitle: 'Pauses applications for your final check. Coming in v2.',
     locked: true,
   },
   entry: {
-    kicker: 'Locked Plot · Coming in v2',
-    title: 'Entry Bay',
-    subtitle: 'Application preparation station. Locked until v2.',
+    kicker: 'Locked · Coming in v2',
+    title: 'Entry (Applier)',
+    subtitle: 'Prepares application forms for you. Coming in v2.',
     locked: true,
   },
   intel: {
-    kicker: 'Locked Plot · Coming in v2',
-    title: 'Intel Observatory',
-    subtitle: 'Automated status checker station. Locked until v2.',
+    kicker: 'Locked · Coming in v2',
+    title: 'Intel (Tracker)',
+    subtitle: 'Watches replies and flags 14-day silent applications. Coming in v2.',
     locked: true,
   },
   squad_leader: {
-    kicker: 'Locked Plot · Coming in v2',
-    title: 'Squad Leader Hall',
-    subtitle: 'Multi-agent orchestrator pavilion. Locked until v2.',
+    kicker: 'Locked · Coming in v2',
+    title: 'Squad leader (Manager)',
+    subtitle: 'Coordinates all helpers together. Coming in v2.',
     locked: true,
   },
 };
@@ -138,7 +138,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     seq: 0,
     kind: 'idle',
     station: 'targets',
-    headline: 'Scout and Sentinel are active on campus.',
+    headline: 'Scout (Finder) and Sentinel (Scorer) are ready.',
   });
 
   const level = getLevelFromXp(progress.xp);
@@ -156,11 +156,11 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           id: `c-halt-${t.id}`,
           kind: 'anchor_halt',
           urgent: true,
-          label: 'Anchor halt',
+          label: 'Needs Final Check',
           targetId: t.id,
           targetCode: t.code,
           title: `${t.company} — ${t.role}`,
-          detail: 'Final check hold. Release Anchor halt before logging Match played.',
+          detail: 'Paused for your final check before applying. Click Clear Hold when ready.',
         });
       }
     }
@@ -171,23 +171,23 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           id: `c-dark-${t.id}`,
           kind: 'gone_dark',
           urgent: true,
-          label: 'Gone dark',
+          label: 'No Reply (14d+)',
           targetId: t.id,
           targetCode: t.code,
           title: `${t.company} — ${t.role}`,
-          detail: `${t.daysSinceLastActivity} days silent. Log Ping sent (+5 XP) or Round lost.`,
+          detail: `${t.daysSinceLastActivity} days with no reply. Send a follow-up (+5 XP) or mark Rejected.`,
         });
       }
     }
 
     for (const t of targets) {
       if (t.status === 'target_spotted' && t.matchRating >= 70) {
-        const rarity = getRarity(t.matchRating);
+        const label = getRarityLabel(t.matchRating);
         items.push({
           id: `c-dec-${t.id}`,
           kind: 'decision',
           urgent: t.matchRating >= 90,
-          label: `${rarity} · ${t.matchRating}`,
+          label: `${label} · ${t.matchRating}/100`,
           targetId: t.id,
           targetCode: t.code,
           title: `${t.company} — ${t.role}`,
@@ -252,10 +252,10 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
 
   function handleRunMockScout() {
     if (slotsFull) {
-      dispatchCampus('idle', 'targets', 'Board full at 10/10 slots', [
+      dispatchCampus('idle', 'targets', 'Inbox full (10/10 jobs)', [
         {
           speaker: 'Scout',
-          line: 'Board is at 10/10 slots. Lock in or Dodge a target to free space.',
+          line: 'Inbox is full at 10/10. Approve or skip a job to make room.',
           highlight: true,
         },
       ]);
@@ -265,9 +265,9 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
 
     const nextMock = EXTRA_MOCK_SPOTTED_TARGETS[mockScoutIndex];
     const nextNum = 42 + mockScoutIndex;
-    const code = `TGT-0${nextNum}`;
+    const code = `JOB-0${nextNum}`;
     const now = formatTimeStamp();
-    const rarity = getRarity(nextMock.matchRating);
+    const scoreLabel = getRarityLabel(nextMock.matchRating);
     const nextSpotted = spottedCount + 1;
 
     const newTarget: TargetItem = {
@@ -293,7 +293,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       agentName: 'Scout',
       model: 'gpt-4.1-mini',
       costUsd: 0.0011,
-      result: 'Target spotted',
+      result: 'Found new job',
       reason: `Pulled ${nextMock.company} from ${nextMock.source}.`,
       targetCode: code,
     };
@@ -305,7 +305,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       agentName: 'Sentinel',
       model: 'claude-3.7-sonnet',
       costUsd: 0.0038,
-      result: `Match rating ${nextMock.matchRating} (${rarity})`,
+      result: `Fit score ${nextMock.matchRating} (${scoreLabel})`,
       reason: nextMock.sentinelSummary,
       targetCode: code,
     };
@@ -317,22 +317,22 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     dispatchCampus(
       'scout_run',
       'targets',
-      `Scout spotted ${nextMock.company} — Sentinel rated ${nextMock.matchRating}`,
+      `Scout found ${nextMock.company} — Sentinel scored ${nextMock.matchRating}/100`,
       [
         {
           speaker: 'Sentinel',
-          line: `${code} scored ${nextMock.matchRating} (${rarity}). ${
+          line: `${nextMock.company} scored ${nextMock.matchRating}/100 (${scoreLabel}). ${
             nextMock.matchRating >= 80
-              ? 'Worth a Lock in.'
+              ? 'Worth approving.'
               : nextMock.matchRating < 70
-                ? 'Recommend Dodge.'
-                : 'Review fit.'
+                ? 'Probably skip.'
+                : 'Take a look.'
           }`,
           highlight: true,
         },
         {
           speaker: 'Scout',
-          line: `Target spotted: ${nextMock.company} (${nextSpotted}/${MAX_SPOTTED_SLOTS}). Walking to Sentinel.`,
+          line: `Found ${nextMock.company} (${nextSpotted}/${MAX_SPOTTED_SLOTS}). Handing to Sentinel.`,
         },
       ],
     );
@@ -344,15 +344,15 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     const now = formatTimeStamp();
     updateTarget(id, (t) => ({ ...t, status: 'locked_in', updatedAt: now }));
 
-    dispatchCampus('lock_in', 'targets', `${target.code} locked in`, [
+    dispatchCampus('lock_in', 'targets', `Approved ${target.company}`, [
       {
         speaker: 'Sentinel',
-        line: `${target.code} (${target.company}) set to Lock in. Ready for Match played.`,
+        line: `${target.company} moved to In Progress. Ready to apply.`,
         highlight: true,
       },
       {
         speaker: 'Scout',
-        line: `Slot opened (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}).`,
+        line: `1 slot opened (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}).`,
       },
     ]);
   }
@@ -363,10 +363,10 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     const now = formatTimeStamp();
     updateTarget(id, (t) => ({ ...t, status: 'dodged', anchorHold: false, updatedAt: now }));
 
-    dispatchCampus('dodge', 'targets', `${target.code} dodged`, [
+    dispatchCampus('dodge', 'targets', `Skipped ${target.company}`, [
       {
         speaker: 'Scout',
-        line: `${target.code} dodged. Slots now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
+        line: `Skipped ${target.company}. Inbox now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
         highlight: true,
       },
     ]);
@@ -378,10 +378,10 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     const now = formatTimeStamp();
     updateTarget(id, (t) => ({ ...t, anchorHold: false, updatedAt: now }));
 
-    dispatchCampus('anchor_halt', 'comms', `Anchor halt released on ${target.code}`, [
+    dispatchCampus('anchor_halt', 'comms', `Cleared hold on ${target.company}`, [
       {
         speaker: 'Sentinel',
-        line: `Anchor halt cleared on ${target.code}. Ready for Match played.`,
+        line: `Final check cleared for ${target.company}. You can apply now.`,
         highlight: true,
       },
     ]);
@@ -412,10 +412,10 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       };
     });
 
-    dispatchCampus('match_played', 'comms', `${target.code} logged as Match played (+10 XP)`, [
+    dispatchCampus('match_played', 'comms', `Marked ${target.company} applied (+10 XP)`, [
       {
         speaker: 'Sentinel',
-        line: `${target.code} Match played (+10 XP). Tracking reply window.`,
+        line: `Application logged for ${target.company} (+10 XP).`,
         highlight: true,
       },
     ]);
@@ -438,10 +438,10 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       pingsLogged: prev.pingsLogged + 1,
     }));
 
-    dispatchCampus('ping_sent', 'comms', `Ping sent on ${target.code} (+5 XP)`, [
+    dispatchCampus('ping_sent', 'comms', `Follow-up sent to ${target.company} (+5 XP)`, [
       {
         speaker: 'Sentinel',
-        line: `Ping sent to ${target.company}. +5 XP logged.`,
+        line: `Follow-up logged for ${target.company} (+5 XP).`,
         highlight: true,
       },
     ]);
@@ -458,10 +458,10 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       updatedAt: now,
     }));
 
-    dispatchCampus('gone_dark', 'comms', `${target.code} marked Gone dark`, [
+    dispatchCampus('gone_dark', 'comms', `${target.company} marked No Reply (14d)`, [
       {
         speaker: 'Scout',
-        line: `${target.code} marked Gone dark (14d+ silent). Sent to Comms Post.`,
+        line: `${target.company} has no reply in 14+ days. Added to your Inbox.`,
         highlight: true,
       },
     ]);
@@ -483,15 +483,15 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       clutchRoundsLogged: prev.clutchRoundsLogged + 1,
     }));
 
-    dispatchCampus('clutch_round', 'rank', `Clutch round on ${target.company} (+50 XP)`, [
+    dispatchCampus('clutch_round', 'rank', `Interview at ${target.company} (+50 XP)`, [
       {
         speaker: 'Sentinel',
-        line: `Clutch round logged for ${target.company}. +50 XP added at Rank Hall.`,
+        line: `Interview logged for ${target.company}! +50 XP added.`,
         highlight: true,
       },
       {
         speaker: 'Scout',
-        line: `Nice. Keeping the outpost focused.`,
+        line: `Great news. Keeping the job list focused.`,
       },
     ]);
   }
@@ -524,18 +524,18 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     dispatchCampus(
       'round_lost',
       'rank',
-      forged ? 'Rejection Armor badge forged (10/10 shards)' : `Round lost (+5 XP, +1 shard)`,
+      forged ? 'Rejection Armor badge earned (10/10)' : `Rejection logged (+5 XP, +1 armor piece)`,
       [
         {
           speaker: 'Sentinel',
           line: forged
-            ? `10/10 armor shards reached. Rejection Armor badge forged.`
-            : `Round lost logged (+5 XP, +1 armor shard: ${nextShards % 10}/10).`,
+            ? `10 of 10 armor pieces collected — Rejection Armor badge earned.`
+            : `Rejection logged (+5 XP, +1 armor piece: ${nextShards % 10}/10).`,
           highlight: true,
         },
         {
           speaker: 'Scout',
-          line: `Cleared. Ready for the next target.`,
+          line: `Cleared off the list. Ready for the next one.`,
         },
       ],
     );
@@ -548,25 +548,25 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     updateTarget(id, (t) => ({ ...t, status: 'match_won', updatedAt: now }));
     setProgress((prev) => ({ ...prev, seasonComplete: true }));
 
-    dispatchCampus('match_won', 'rank', `Match won, season complete (${target.company})`, [
+    dispatchCampus('match_won', 'rank', `Offer received from ${target.company}`, [
       {
         speaker: 'Sentinel',
-        line: `Match won, season complete at ${target.company}.`,
+        line: `Offer logged from ${target.company}. Goal complete!`,
         highlight: true,
       },
       {
         speaker: 'Scout',
-        line: `Outpost standing down. Well played.`,
+        line: `Job hunt complete. Well done.`,
       },
     ]);
   }
 
   function handleUpdateWeeklyQuestTarget(targetNum: number) {
     setProgress((prev) => ({ ...prev, weeklyQuestTarget: targetNum }));
-    dispatchCampus('idle', 'rank', `Weekly quest set to ${targetNum}/wk`, [
+    dispatchCampus('idle', 'rank', `Weekly goal set to ${targetNum} applications`, [
       {
         speaker: 'Sentinel',
-        line: `Weekly quest target updated to ${targetNum} Match played entries.`,
+        line: `Weekly goal updated to ${targetNum} applications per week.`,
         highlight: true,
       },
     ]);
@@ -596,7 +596,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           type="button"
           className="brand-pill"
           onClick={() => handleSelectStation('rank')}
-          title="Open Rank Hall"
+          title="Open Progress"
         >
           <span className="brand-icon-wrap">
             <IconRankupMark size={14} />
@@ -610,13 +610,13 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
 
       {/* Top-Right Floating Nav Pill + Day/Night + Sign Out */}
       <div className="hud-top-right">
-        <nav className="hud-pill" aria-label="Campus stations">
+        <nav className="hud-pill" aria-label="Main sections">
           <button
             type="button"
             className={`nav-pill-btn ${selectedStation === 'targets' ? 'nav-pill-btn--active' : ''}`}
             onClick={() => handleSelectStation('targets')}
           >
-            Targets
+            Jobs
             <span className="nav-count tabular">
               {spottedCount}/{MAX_SPOTTED_SLOTS}
             </span>
@@ -626,7 +626,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
             className={`nav-pill-btn ${selectedStation === 'squad' ? 'nav-pill-btn--active' : ''}`}
             onClick={() => handleSelectStation('squad')}
           >
-            Squad
+            Team
             <span className="nav-count tabular">2/8</span>
           </button>
           <button
@@ -634,7 +634,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
             className={`nav-pill-btn ${selectedStation === 'rank' ? 'nav-pill-btn--active' : ''}`}
             onClick={() => handleSelectStation('rank')}
           >
-            Rank
+            Progress
             <span className="nav-count tabular">L{level}</span>
           </button>
           <button
@@ -642,7 +642,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
             className={`nav-pill-btn ${selectedStation === 'comms' ? 'nav-pill-btn--active' : ''}`}
             onClick={() => handleSelectStation('comms')}
           >
-            Comms
+            Inbox
             <span
               className={`nav-count tabular ${
                 commsItems.length > 0 ? 'nav-count--accent' : ''
@@ -656,7 +656,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
             className={`nav-pill-btn ${selectedStation === 'log' ? 'nav-pill-btn--active' : ''}`}
             onClick={() => handleSelectStation('log')}
           >
-            Log
+            Activity
           </button>
         </nav>
 
@@ -680,12 +680,12 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
         </button>
       </div>
 
-      {/* Bottom-Left Live Squad Radio Pill */}
+      {/* Bottom-Left Live Team Updates Pill */}
       <div className="radio-dock">
         {radioOpen && (
           <div className="radio-popover" role="log" aria-live="polite">
             <div className="section-label" style={{ marginTop: 0 }}>
-              <span>Squad Radio</span>
+              <span>Team Updates</span>
               <span>Scout + Sentinel</span>
             </div>
             {callouts.map((c) => (
@@ -696,7 +696,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
                       c.speaker === 'Scout' ? 'radio-speaker--scout' : 'radio-speaker--sentinel'
                     }
                   >
-                    {c.speaker}
+                    {c.speaker} ({c.speaker === 'Scout' ? 'Finder' : 'Scorer'})
                   </span>
                   <span style={{ color: 'var(--ink-muted)' }}>{c.time}</span>
                 </div>
@@ -716,7 +716,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
         </button>
       </div>
 
-      {/* Right-Edge Zoom Controls (visible when drawer is closed, or stacked neatly) */}
+      {/* Right-Edge Zoom Controls */}
       {!selectedStation && (
         <div className="zoom-stack" aria-label="Map zoom controls">
           <button
@@ -746,7 +746,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
         </div>
       )}
 
-      {/* Right-Hand Slide-Over Editorial Detail Drawer */}
+      {/* Right-Hand Slide-Over Panel */}
       {selectedStation && drawerMeta && (
         <aside className="station-drawer" aria-label={drawerMeta.title}>
           <div className="drawer-header">
@@ -759,7 +759,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
               type="button"
               className="drawer-close"
               onClick={() => setSelectedStation(null)}
-              aria-label="Close station panel"
+              aria-label="Close panel"
             >
               <IconClose size={15} />
             </button>
@@ -831,10 +831,10 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
                   Coming in v2
                 </div>
                 <div className="item-company">
-                  {lockedAgent.name} — {lockedAgent.role}
+                  {lockedAgent.name} ({lockedAgent.role})
                 </div>
                 <p className="item-note">
-                  This workstation plot is reserved on your campus. In v1, only Scout and Sentinel are active.
+                  This plot is reserved for v2. Right now, only Scout (Finder) and Sentinel (Scorer) are active.
                 </p>
                 <div className="item-actions">
                   <button
@@ -842,7 +842,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
                     className="btn btn--primary btn--sm"
                     onClick={() => handleSelectStation('targets')}
                   >
-                    Walk to Scout Outpost
+                    Walk to Scout (Finder)
                   </button>
                 </div>
               </div>

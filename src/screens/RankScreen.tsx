@@ -26,11 +26,11 @@ export function RankScreen({
       <div className="section-label">
         <span>Rejection Armor</span>
         <span>
-          <IconShield size={12} /> {shardsInSet}/{SHARDS_PER_ARMOR_BADGE} shards
+          <IconShield size={12} /> {shardsInSet}/{SHARDS_PER_ARMOR_BADGE} pieces
         </span>
       </div>
 
-      <div className="shard-grid" aria-label="Armor shards progress">
+      <div className="shard-grid" aria-label="Rejection armor progress">
         {Array.from({ length: SHARDS_PER_ARMOR_BADGE }).map((_, idx) => (
           <div
             key={idx}
@@ -39,11 +39,11 @@ export function RankScreen({
         ))}
       </div>
       <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 14 }}>
-        Round lost = +{XP_REWARDS.roundLost} XP + 1 armor shard. Forged badges: {progress.rejectionArmorBadges}.
+        Each rejection gives +{XP_REWARDS.roundLost} XP and 1 armor piece. 10 pieces earn a badge (Earned: {progress.rejectionArmorBadges}).
       </div>
 
       <div className="section-label">
-        <span>Weekly Quest (5-10)</span>
+        <span>Weekly Goal (5-10 apps)</span>
         <span>
           {progress.weeklyMatchesPlayed}/{progress.weeklyQuestTarget} ({progress.streakWeeks}w streak)
         </span>
@@ -56,13 +56,13 @@ export function RankScreen({
             className={`soft-chip ${progress.weeklyQuestTarget === num ? 'soft-chip--active' : ''}`}
             onClick={() => onUpdateWeeklyQuestTarget(num)}
           >
-            {num}/wk
+            {num}/week
           </button>
         ))}
       </div>
 
       <div className="section-label">
-        <span>Solo Rank Ladder</span>
+        <span>Personal Rank Ladder</span>
         <span>{progress.xp} XP</span>
       </div>
       <div>
@@ -93,28 +93,28 @@ export function RankScreen({
       </div>
 
       <div className="section-label">
-        <span>XP Rules & Season 0</span>
+        <span>How XP Works & Old Tracker</span>
         <span>Counted once</span>
       </div>
       <div>
         <div className="spec-row">
-          <span>Match played</span>
+          <span>Application sent</span>
           <span>+{XP_REWARDS.matchPlayed} XP</span>
         </div>
         <div className="spec-row">
-          <span>Ping sent</span>
+          <span>Follow-up sent</span>
           <span>+{XP_REWARDS.pingSent} XP</span>
         </div>
         <div className="spec-row">
-          <span>Clutch round</span>
+          <span>Got interview</span>
           <span>+{XP_REWARDS.clutchRound} XP</span>
         </div>
         <div className="spec-row">
-          <span>Round lost</span>
-          <span>+{XP_REWARDS.roundLost} XP + 1 shard</span>
+          <span>Rejected</span>
+          <span>+{XP_REWARDS.roundLost} XP + 1 armor piece</span>
         </div>
         <div className="spec-row">
-          <span>Season 0 import ({progress.seasonZero.recordsImported} records)</span>
+          <span>Season 0 old tracker ({progress.seasonZero.recordsImported} jobs)</span>
           <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
             +{progress.seasonZero.xpAwarded} XP
           </span>

@@ -36,26 +36,33 @@ export function getRarity(matchRating: number): RarityTier {
   return 'Common';
 }
 
+export function getRarityLabel(matchRating: number): string {
+  if (matchRating >= 90) return 'Top Match';
+  if (matchRating >= 80) return 'Strong';
+  if (matchRating >= 70) return 'Good';
+  return 'Low';
+}
+
 export function getStatusLabel(status: TargetStatus): string {
   switch (status) {
     case 'target_spotted':
-      return 'Target spotted';
+      return 'New job';
     case 'locked_in':
-      return 'Lock in';
+      return 'Approved';
     case 'dodged':
-      return 'Dodge';
+      return 'Skipped';
     case 'match_played':
-      return 'Match played';
+      return 'Applied';
     case 'ping_sent':
-      return 'Ping sent';
+      return 'Follow-up sent';
     case 'gone_dark':
-      return 'Gone dark';
+      return 'No reply (14d)';
     case 'clutch_round':
-      return 'Clutch round';
+      return 'Interview';
     case 'round_lost':
-      return 'Round lost';
+      return 'Rejected';
     case 'match_won':
-      return 'Match won, season complete';
+      return 'Offer received';
   }
 }
 
