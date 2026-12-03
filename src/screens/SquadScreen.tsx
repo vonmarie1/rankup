@@ -1,21 +1,23 @@
 import { AgentGlyph, IconLock, IconTarget } from '../components/Icons';
 import { SQUAD_AGENTS } from '../data/mockData';
-import type { MatchLogEntry, StationId } from '../types/rankup';
+import type { AgentRequestItem, MatchLogEntry, StationId } from '../types/rankup';
 import { formatCostUsd, getAgentStatsFromLog } from '../utils/gameLogic';
 
 interface SquadScreenProps {
   logs: MatchLogEntry[];
-  canRunMockScout: boolean;
+  pendingRequests: AgentRequestItem[];
   slotsFull: boolean;
-  onRunMockScout: () => void;
+  busy: boolean;
+  onRequestScout: () => void;
   onFocusStation: (station: StationId) => void;
 }
 
 export function SquadScreen({
   logs,
-  canRunMockScout,
+  pendingRequests,
   slotsFull,
-  onRunMockScout,
+  busy,
+  onRequestScout,
   onFocusStation,
 }: SquadScreenProps) {
   const liveAgents = SQUAD_AGENTS.filter((a) => a.liveInV1);
@@ -25,7 +27,11 @@ export function SquadScreen({
     <div>
       <div className="section-label">
         <span>Active in v1</span>
-        <span>2 working</span>
+        <span>
+          {pendingRequests.length > 0
+            ? `${pendingRequests.length} queued`
+            : '2 ready'}
+        </span>
       </div>
 
       <div className="card-stack">
@@ -63,11 +69,11 @@ export function SquadScreen({
                   <button
                     type="button"
                     className="btn btn--primary btn--sm"
-                    onClick={onRunMockScout}
-                    disabled={!canRunMockScout || slotsFull}
+                    onClick={onRequestScout}
+                    disabled={slotsFull || busy}
                   >
                     <IconTarget size={13} />
-                    {slotsFull ? 'Inbox Full (10/10)' : canRunMockScout ? 'Find Jobs' : 'No More Sample Jobs'}
+                    {slotsFull ? 'Inbox Full (10/10)' : 'Find Jobs'}
                   </button>
                 </div>
               )}
@@ -75,6 +81,26 @@ export function SquadScreen({
           );
         })}
       </div>
+
+      {pendingRequests.length > 0 && (
+        <>
+          <div className="section-label">
+            <span>Waiting for your laptop (n8n)</span>
+            <span>Polls every 2 min</span>
+          </div>
+          <div>
+            {pendingRequests.slice(0, 5).map((req) => (
+              <div key={req.id} className="spec-row">
+                <span style={{ fontSize: 12.5 }}>
+                  {req.requestType.replace(/_/g, ' ')}
+                  {req.targetId ? ` · JOB-${String(req.targetId).padStart(3, '0')}` : ''}
+                </span>
+                <span className="status-tag">{req.status}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="section-label">
         <span>Locked roles</span>

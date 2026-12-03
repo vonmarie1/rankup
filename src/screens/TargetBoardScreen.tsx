@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   IconCheck,
   IconClose,
   IconHalt,
   IconPing,
+  IconPlus,
   IconShield,
   IconTarget,
 } from '../components/Icons';
@@ -18,11 +19,23 @@ import {
 type BoardTab = 'spotted' | 'active' | 'closed';
 type RarityFilter = 'All' | RarityTier;
 
+interface ManualJobInput {
+  company: string;
+  role: string;
+  location: string;
+  source: string;
+  jobUrl: string;
+  matchRating: number;
+  requestScore: boolean;
+}
+
 interface TargetBoardScreenProps {
   targets: TargetItem[];
-  canRunMockScout: boolean;
   slotsFull: boolean;
-  onRunMockScout: () => void;
+  pendingScoutCount: number;
+  busy: boolean;
+  onRequestScout: () => void;
+  onAddManualJob: (input: ManualJobInput) => Promise<boolean>;
   onLockIn: (id: string) => void;
   onDodge: (id: string) => void;
   onClearAnchorHalt: (id: string) => void;
@@ -44,9 +57,11 @@ const SCORE_FILTERS: Array<{ value: RarityFilter; label: string }> = [
 
 export function TargetBoardScreen({
   targets,
-  canRunMockScout,
   slotsFull,
-  onRunMockScout,
+  pendingScoutCount,
+  busy,
+  onRequestScout,
+  onAddManualJob,
   onLockIn,
   onDodge,
   onClearAnchorHalt,
@@ -59,6 +74,15 @@ export function TargetBoardScreen({
 }: TargetBoardScreenProps) {
   const [tab, setTab] = useState<BoardTab>('spotted');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('All');
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  const [company, setCompany] = useState('');
+  const [role, setRole] = useState('');
+  const [location, setLocation] = useState('Remote');
+  const [source, setSource] = useState('Direct');
+  const [jobUrl, setJobUrl] = useState('');
+  const [scoreText, setScoreText] = useState('');
+  const [savingJob, setSavingJob] = useState(false);
 
   const spotted = targets.filter((t) => t.status === 'target_spotted');
   const active = targets.filter((t) =>
@@ -72,6 +96,37 @@ export function TargetBoardScreen({
   const visible = sourceList.filter((t) =>
     rarityFilter === 'All' ? true : getRarity(t.matchRating) === rarityFilter,
   );
+
+  async function handleAddSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!company.trim() || !role.trim()) return;
+    setSavingJob(true);
+
+    const parsedScore = scoreText.trim() === '' ? 0 : Number(scoreText);
+    const requestScore = scoreText.trim() === '';
+
+    const ok = await onAddManualJob({
+      company: company.trim(),
+      role: role.trim(),
+      location: location.trim() || 'Remote',
+      source: source.trim() || 'Manual',
+      jobUrl: jobUrl.trim(),
+      matchRating: Number.isFinite(parsedScore) ? parsedScore : 0,
+      requestScore,
+    });
+
+    setSavingJob(false);
+    if (ok) {
+      setCompany('');
+      setRole('');
+      setLocation('Remote');
+      setSource('Direct');
+      setJobUrl('');
+      setScoreText('');
+      setShowAddForm(false);
+      setTab('spotted');
+    }
+  }
 
   return (
     <div>
@@ -90,18 +145,99 @@ export function TargetBoardScreen({
               />
             ))}
           </div>
+          {pendingScoutCount > 0 && (
+            <div style={{ fontSize: 11, color: 'var(--accent)', marginTop: 4, fontWeight: 500 }}>
+              {pendingScoutCount} request queued for Scout (polls every 2 min)
+            </div>
+          )}
         </div>
 
-        <button
-          type="button"
-          className="btn btn--accent btn--sm"
-          onClick={onRunMockScout}
-          disabled={!canRunMockScout || slotsFull}
-        >
-          <IconTarget size={13} />
-          {slotsFull ? 'Full 10/10' : canRunMockScout ? 'Find Jobs' : 'No More Sample Jobs'}
-        </button>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => setShowAddForm((v) => !v)}
+            disabled={slotsFull}
+          >
+            <IconPlus size={12} />
+            {showAddForm ? 'Cancel' : 'Add Job'}
+          </button>
+          <button
+            type="button"
+            className="btn btn--accent btn--sm"
+            onClick={onRequestScout}
+            disabled={slotsFull || busy}
+          >
+            <IconTarget size={13} />
+            {slotsFull ? 'Full 10/10' : 'Find Jobs'}
+          </button>
+        </div>
       </div>
+
+      {showAddForm && (
+        <form className="add-job-form" onSubmit={handleAddSubmit}>
+          <div className="add-job-grid">
+            <input
+              type="text"
+              required
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              placeholder="Company name"
+              className="mini-input"
+            />
+            <input
+              type="text"
+              required
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              placeholder="Job title / role"
+              className="mini-input"
+            />
+            <input
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Location (e.g. Remote)"
+              className="mini-input"
+            />
+            <input
+              type="text"
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+              placeholder="Source (e.g. LinkedIn)"
+              className="mini-input"
+            />
+            <input
+              type="url"
+              value={jobUrl}
+              onChange={(e) => setJobUrl(e.target.value)}
+              placeholder="Job link (optional)"
+              className="mini-input"
+            />
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={scoreText}
+              onChange={(e) => setScoreText(e.target.value)}
+              placeholder="Score 0-100 (blank = ask Sentinel)"
+              className="mini-input"
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 10 }}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => setShowAddForm(false)}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn btn--primary btn--sm" disabled={savingJob}>
+              {savingJob ? 'Saving...' : 'Save Job'}
+            </button>
+          </div>
+        </form>
+      )}
 
       <div className="pill-tabs" role="tablist" aria-label="Job list views">
         <button
@@ -147,12 +283,17 @@ export function TargetBoardScreen({
       </div>
 
       {visible.length === 0 ? (
-        <div className="empty-note">No jobs in this view.</div>
+        <div className="empty-note">
+          {tab === 'spotted'
+            ? 'No new jobs yet. Click Find Jobs to ask Scout, or Add Job to enter one yourself.'
+            : 'No jobs in this view yet.'}
+        </div>
       ) : (
         <div className="card-stack">
           {visible.map((target) => {
             const rarity = getRarity(target.matchRating);
-            const scoreLabel = getRarityLabel(target.matchRating);
+            const scoreLabel =
+              target.matchRating === 0 ? 'Unscored' : getRarityLabel(target.matchRating);
             const isTop = rarity === 'Legendary';
             const isStrong = rarity === 'Epic';
 
@@ -168,6 +309,16 @@ export function TargetBoardScreen({
                     <div className="item-meta">
                       <span>{target.location}</span>
                       <span>{target.source}</span>
+                      {target.jobUrl && (
+                        <a
+                          href={target.jobUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: 'var(--accent)', fontWeight: 500 }}
+                        >
+                          Open link
+                        </a>
+                      )}
                       <span
                         className={`status-tag ${
                           target.anchorHold
@@ -192,7 +343,9 @@ export function TargetBoardScreen({
                     }`}
                     title="Fit score out of 100"
                   >
-                    <div className="rating-val">{target.matchRating}</div>
+                    <div className="rating-val">
+                      {target.matchRating === 0 ? '--' : target.matchRating}
+                    </div>
                     <div className="rating-tier">{scoreLabel}</div>
                   </div>
                 </div>
@@ -206,6 +359,7 @@ export function TargetBoardScreen({
                         type="button"
                         className="btn btn--primary btn--sm"
                         onClick={() => onLockIn(target.id)}
+                        disabled={busy}
                       >
                         <IconCheck size={12} />
                         Approve
@@ -214,6 +368,7 @@ export function TargetBoardScreen({
                         type="button"
                         className="btn btn--ghost btn--sm"
                         onClick={() => onDodge(target.id)}
+                        disabled={busy}
                       >
                         <IconClose size={12} />
                         Skip
@@ -226,6 +381,7 @@ export function TargetBoardScreen({
                       type="button"
                       className="btn btn--primary btn--sm"
                       onClick={() => onClearAnchorHalt(target.id)}
+                      disabled={busy}
                     >
                       <IconHalt size={12} />
                       Clear Hold
@@ -237,6 +393,7 @@ export function TargetBoardScreen({
                       type="button"
                       className="btn btn--primary btn--sm"
                       onClick={() => onLogMatchPlayed(target.id)}
+                      disabled={busy}
                     >
                       <IconCheck size={12} />
                       Mark Applied (+10 XP)
@@ -251,6 +408,7 @@ export function TargetBoardScreen({
                         type="button"
                         className="btn btn--accent btn--sm"
                         onClick={() => onLogClutchRound(target.id)}
+                        disabled={busy}
                       >
                         Got Interview (+50 XP)
                       </button>
@@ -258,6 +416,7 @@ export function TargetBoardScreen({
                         type="button"
                         className="btn btn--sm"
                         onClick={() => onLogPingSent(target.id)}
+                        disabled={busy}
                       >
                         <IconPing size={12} />
                         Sent Follow-Up (+5 XP)
@@ -267,6 +426,7 @@ export function TargetBoardScreen({
                           type="button"
                           className="btn btn--ghost btn--sm"
                           onClick={() => onMarkGoneDark(target.id)}
+                          disabled={busy}
                         >
                           No Reply (14d)
                         </button>
@@ -275,6 +435,7 @@ export function TargetBoardScreen({
                         type="button"
                         className="btn btn--ghost btn--sm"
                         onClick={() => onLogRoundLost(target.id)}
+                        disabled={busy}
                       >
                         <IconShield size={12} />
                         Rejected (+5 XP)
@@ -288,6 +449,7 @@ export function TargetBoardScreen({
                         type="button"
                         className="btn btn--accent btn--sm"
                         onClick={() => onLogMatchWon(target.id)}
+                        disabled={busy}
                       >
                         Got Offer
                       </button>
@@ -295,6 +457,7 @@ export function TargetBoardScreen({
                         type="button"
                         className="btn btn--ghost btn--sm"
                         onClick={() => onLogRoundLost(target.id)}
+                        disabled={busy}
                       >
                         Rejected (+5 XP)
                       </button>

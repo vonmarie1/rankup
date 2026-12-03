@@ -115,8 +115,10 @@ export function getBadges(progress: PlayerProgress): EarnedBadge[] {
     {
       id: 'season-zero',
       name: 'Season 0 Import',
-      earned: progress.seasonZero.recordsImported > 0,
-      progressText: `${progress.seasonZero.recordsImported} records`,
+      earned: progress.seasonZero.imported,
+      progressText: progress.seasonZero.imported
+        ? `${progress.seasonZero.recordsImported} records`
+        : 'Not imported yet',
     },
     {
       id: 'rejection-armor',

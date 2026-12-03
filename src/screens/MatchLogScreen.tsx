@@ -40,25 +40,31 @@ export function MatchLogScreen({ logs }: MatchLogScreenProps) {
         </span>
       </div>
 
-      <div>
-        {filtered.map((entry) => (
-          <div key={entry.id} className="log-item">
-            <div className="log-top">
-              <span style={{ fontWeight: 600 }}>
-                {entry.agentName} ({entry.agentId === 'scout' ? 'Finder' : 'Scorer'}) · {entry.model}
-              </span>
-              <span style={{ color: 'var(--ink-muted)' }}>
-                {entry.time} · {formatCostUsd(entry.costUsd)}
-              </span>
+      {filtered.length === 0 ? (
+        <div className="empty-note">
+          No activity logged yet. Once Scout or Sentinel finishes a run, every timestamp, model, cost, and reason appears here.
+        </div>
+      ) : (
+        <div>
+          {filtered.map((entry) => (
+            <div key={entry.id} className="log-item">
+              <div className="log-top">
+                <span style={{ fontWeight: 600 }}>
+                  {entry.agentName} ({entry.agentId === 'scout' ? 'Finder' : 'Scorer'}) · {entry.model}
+                </span>
+                <span style={{ color: 'var(--ink-muted)' }}>
+                  {entry.time} · {formatCostUsd(entry.costUsd)}
+                </span>
+              </div>
+              <div className="log-result">
+                {entry.targetCode ? `${entry.targetCode} — ` : ''}
+                {entry.result}
+              </div>
+              <div className="log-reason">{entry.reason}</div>
             </div>
-            <div className="log-result">
-              {entry.targetCode ? `${entry.targetCode} — ` : ''}
-              {entry.result}
-            </div>
-            <div className="log-reason">{entry.reason}</div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

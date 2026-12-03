@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { AuthGate } from './components/AuthGate';
 import { CAMPUS_STATIONS, DioramaCampus } from './components/DioramaCampus';
 import {
@@ -11,20 +12,21 @@ import {
   IconRankupMark,
   IconSun,
 } from './components/Icons';
+import { SQUAD_AGENTS } from './data/mockData';
 import {
-  EXTRA_MOCK_SPOTTED_TARGETS,
-  INITIAL_CALLOUTS,
-  INITIAL_MATCH_LOG,
-  INITIAL_PROGRESS,
-  INITIAL_TARGETS,
-  SQUAD_AGENTS,
-} from './data/mockData';
+  createManualTarget,
+  loadWorkspaceData,
+  queueAgentRequest,
+  savePlayerProgress,
+  updateTargetRow,
+} from './lib/rankupApi';
 import { CommsScreen } from './screens/CommsScreen';
 import { MatchLogScreen } from './screens/MatchLogScreen';
 import { RankScreen } from './screens/RankScreen';
 import { SquadScreen } from './screens/SquadScreen';
 import { TargetBoardScreen } from './screens/TargetBoardScreen';
 import type {
+  AgentRequestItem,
   CampusDirective,
   CommsItem,
   MatchLogEntry,
@@ -44,10 +46,29 @@ import {
   getRarityLabel,
 } from './utils/gameLogic';
 
+const EMPTY_PROGRESS: PlayerProgress = {
+  season: 1,
+  xp: 0,
+  weeklyMatchesPlayed: 0,
+  weeklyQuestTarget: 7,
+  streakWeeks: 0,
+  armorShards: 0,
+  rejectionArmorBadges: 0,
+  seasonZero: {
+    imported: false,
+    recordsImported: 0,
+    xpAwarded: 0,
+    countedOnce: true,
+  },
+  clutchRoundsLogged: 0,
+  pingsLogged: 0,
+  seasonComplete: false,
+};
+
 export function App() {
   return (
     <AuthGate>
-      {(_session, onSignOut) => <CampusWorkspace onSignOut={onSignOut} />}
+      {(session, onSignOut) => <CampusWorkspace session={session} onSignOut={onSignOut} />}
     </AuthGate>
   );
 }
@@ -119,7 +140,15 @@ const DRAWER_COPY: Record<
   },
 };
 
-function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
+function CampusWorkspace({
+  session,
+  onSignOut,
+}: {
+  session: Session;
+  onSignOut: () => Promise<void>;
+}) {
+  const userId = session.user.id;
+
   const [selectedStation, setSelectedStation] = useState<StationId | null>('targets');
   const [nightMode, setNightMode] = useState(false);
   const [radioOpen, setRadioOpen] = useState(false);
@@ -129,23 +158,128 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     reset?: boolean;
   }>({ seq: 0, delta: 0 });
 
-  const [targets, setTargets] = useState<TargetItem[]>(INITIAL_TARGETS);
-  const [logs, setLogs] = useState<MatchLogEntry[]>(INITIAL_MATCH_LOG);
-  const [progress, setProgress] = useState<PlayerProgress>(INITIAL_PROGRESS);
-  const [mockScoutIndex, setMockScoutIndex] = useState(0);
-  const [callouts, setCallouts] = useState<SquadCallout[]>(INITIAL_CALLOUTS);
+  const [targets, setTargets] = useState<TargetItem[]>([]);
+  const [logs, setLogs] = useState<MatchLogEntry[]>([]);
+  const [progress, setProgress] = useState<PlayerProgress>(EMPTY_PROGRESS);
+  const [pendingRequests, setPendingRequests] = useState<AgentRequestItem[]>([]);
+  const [syncing, setSyncing] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const [callouts, setCallouts] = useState<SquadCallout[]>([
+    {
+      id: 'boot-1',
+      speaker: 'Sentinel',
+      time: formatTimeStamp(),
+      line: 'Connected to Supabase. Syncing your job campus...',
+      highlight: true,
+    },
+  ]);
+
   const [directive, setDirective] = useState<CampusDirective>({
     seq: 0,
     kind: 'idle',
     station: 'targets',
-    headline: 'Scout (Finder) and Sentinel (Scorer) are ready.',
+    headline: 'Syncing with Supabase...',
   });
+
+  const dispatchCampus = useCallback(
+    (
+      kind: StageActionKind,
+      station: StationId,
+      headline: string,
+      newLines: Array<{ speaker: 'Scout' | 'Sentinel'; line: string; highlight?: boolean }>,
+    ) => {
+      const now = formatTimeStamp();
+      const scoutLine = newLines.find((l) => l.speaker === 'Scout')?.line;
+      const sentinelLine = newLines.find((l) => l.speaker === 'Sentinel')?.line;
+
+      setDirective((prev) => ({
+        seq: prev.seq + 1,
+        kind,
+        station,
+        headline,
+        scoutLine,
+        sentinelLine,
+      }));
+
+      if (newLines.length > 0) {
+        setCallouts((prev) => {
+          const additions: SquadCallout[] = newLines.map((item, idx) => ({
+            id: `call-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+            speaker: item.speaker,
+            time: now,
+            line: item.line,
+            highlight: item.highlight,
+          }));
+          return [...additions, ...prev.map((p) => ({ ...p, highlight: false }))].slice(0, 8);
+        });
+      }
+    },
+    [],
+  );
+
+  const syncFromSupabase = useCallback(
+    async (announce = false) => {
+      setSyncing(true);
+      try {
+        const data = await loadWorkspaceData(userId);
+        setTargets(data.targets);
+        setLogs(data.logs);
+        setProgress(data.progress);
+        setPendingRequests(data.pendingRequests);
+
+        const openCount = data.targets.filter((t) => t.status === 'target_spotted').length;
+        if (announce) {
+          dispatchCampus('idle', 'targets', `Synced (${openCount}/${MAX_SPOTTED_SLOTS} inbox slots)`, [
+            {
+              speaker: 'Sentinel',
+              line: `Database synced. ${data.targets.length} total jobs, ${data.pendingRequests.length} queued.`,
+              highlight: true,
+            },
+          ]);
+        } else {
+          setDirective((prev) => ({
+            ...prev,
+            headline:
+              openCount === 0
+                ? 'Supabase live. Click Find Jobs or Add Job to begin.'
+                : `Supabase live · ${openCount}/${MAX_SPOTTED_SLOTS} jobs in inbox`,
+            scoutLine:
+              openCount === 0
+                ? 'Inbox empty (0/10). Ready when you are.'
+                : `${openCount}/${MAX_SPOTTED_SLOTS} jobs in inbox.`,
+            sentinelLine: `Rank ${getRankInfo(data.progress.xp).current.name} · ${data.progress.xp} XP.`,
+          }));
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to load Supabase data.';
+        dispatchCampus('idle', 'targets', `Sync error: ${msg}`, [
+          {
+            speaker: 'Sentinel',
+            line: `Could not sync Supabase: ${msg}`,
+            highlight: true,
+          },
+        ]);
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [dispatchCampus, userId],
+  );
+
+  useEffect(() => {
+    void syncFromSupabase(false);
+    const timer = window.setInterval(() => {
+      void syncFromSupabase(false);
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [syncFromSupabase]);
 
   const level = getLevelFromXp(progress.xp);
   const rankInfo = getRankInfo(progress.xp);
   const spottedCount = targets.filter((t) => t.status === 'target_spotted').length;
   const slotsFull = spottedCount >= MAX_SPOTTED_SLOTS;
-  const canRunMockScout = mockScoutIndex < EXTRA_MOCK_SPOTTED_TARGETS.length;
+  const pendingScoutCount = pendingRequests.filter((r) => r.requestType === 'scout_now').length;
 
   const commsItems = useMemo<CommsItem[]>(() => {
     const items: CommsItem[] = [];
@@ -199,39 +333,6 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     return items;
   }, [targets]);
 
-  function dispatchCampus(
-    kind: StageActionKind,
-    station: StationId,
-    headline: string,
-    newLines: Array<{ speaker: 'Scout' | 'Sentinel'; line: string; highlight?: boolean }>,
-  ) {
-    const now = formatTimeStamp();
-    const scoutLine = newLines.find((l) => l.speaker === 'Scout')?.line;
-    const sentinelLine = newLines.find((l) => l.speaker === 'Sentinel')?.line;
-
-    setDirective((prev) => ({
-      seq: prev.seq + 1,
-      kind,
-      station,
-      headline,
-      scoutLine,
-      sentinelLine,
-    }));
-
-    if (newLines.length > 0) {
-      setCallouts((prev) => {
-        const additions: SquadCallout[] = newLines.map((item, idx) => ({
-          id: `call-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-          speaker: item.speaker,
-          time: now,
-          line: item.line,
-          highlight: item.highlight,
-        }));
-        return [...additions, ...prev.map((p) => ({ ...p, highlight: false }))].slice(0, 8);
-      });
-    }
-  }
-
   function handleSelectStation(station: StationId) {
     setSelectedStation(station);
     const meta = CAMPUS_STATIONS.find((s) => s.id === station);
@@ -246,11 +347,29 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
     }
   }
 
-  function updateTarget(id: string, updater: (t: TargetItem) => TargetItem) {
-    setTargets((prev) => prev.map((t) => (t.id === id ? updater(t) : t)));
+  function replaceTarget(updated: TargetItem) {
+    setTargets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
   }
 
-  function handleRunMockScout() {
+  async function runMutation(fn: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Save failed.';
+      dispatchCampus('idle', 'targets', `Save error: ${msg}`, [
+        {
+          speaker: 'Sentinel',
+          line: `Could not save to Supabase: ${msg}`,
+          highlight: true,
+        },
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRequestScout() {
     if (slotsFull) {
       dispatchCampus('idle', 'targets', 'Inbox full (10/10 jobs)', [
         {
@@ -261,315 +380,395 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       ]);
       return;
     }
-    if (!canRunMockScout) return;
 
-    const nextMock = EXTRA_MOCK_SPOTTED_TARGETS[mockScoutIndex];
-    const nextNum = 42 + mockScoutIndex;
-    const code = `JOB-0${nextNum}`;
-    const now = formatTimeStamp();
-    const scoreLabel = getRarityLabel(nextMock.matchRating);
-    const nextSpotted = spottedCount + 1;
+    await runMutation(async () => {
+      const remaining = MAX_SPOTTED_SLOTS - spottedCount;
+      const req = await queueAgentRequest({
+        requestType: 'scout_now',
+        payload: { max_slots: MAX_SPOTTED_SLOTS, remaining_slots: remaining },
+      });
+      setPendingRequests((prev) => [req, ...prev]);
 
-    const newTarget: TargetItem = {
-      id: `t-mock-${nextNum}`,
-      code,
-      company: nextMock.company,
-      role: nextMock.role,
-      location: nextMock.location,
-      source: nextMock.source,
-      matchRating: nextMock.matchRating,
-      status: 'target_spotted',
-      spottedAt: now,
-      updatedAt: now,
-      sentinelSummary: nextMock.sentinelSummary,
-      daysSinceLastActivity: 0,
-      pingsSent: 0,
-    };
+      dispatchCampus(
+        'scout_run',
+        'targets',
+        `Scout request queued (up to ${remaining} new jobs)`,
+        [
+          {
+            speaker: 'Scout',
+            line: `Request saved to Supabase (up to ${remaining} slots). Your laptop n8n picks it up on the next 2-min check.`,
+            highlight: true,
+          },
+          {
+            speaker: 'Sentinel',
+            line: `Standing by to score anything Scout finds.`,
+          },
+        ],
+      );
+    });
+  }
 
-    const scoutLog: MatchLogEntry = {
-      id: `log-scout-${nextNum}`,
-      time: now,
-      agentId: 'scout',
-      agentName: 'Scout',
-      model: 'gpt-4.1-mini',
-      costUsd: 0.0011,
-      result: 'Found new job',
-      reason: `Pulled ${nextMock.company} from ${nextMock.source}.`,
-      targetCode: code,
-    };
+  async function handleAddManualJob(input: {
+    company: string;
+    role: string;
+    location: string;
+    source: string;
+    jobUrl: string;
+    matchRating: number;
+    requestScore: boolean;
+  }): Promise<boolean> {
+    if (slotsFull) return false;
+    setBusy(true);
+    try {
+      const created = await createManualTarget({
+        company: input.company,
+        role: input.role,
+        location: input.location,
+        source: input.source,
+        jobUrl: input.jobUrl,
+        matchRating: input.matchRating,
+        sentinelSummary: input.requestScore
+          ? 'Added manually. Queued for Sentinel to score.'
+          : 'Added manually with your initial fit score.',
+      });
 
-    const sentinelLog: MatchLogEntry = {
-      id: `log-sentinel-${nextNum}`,
-      time: now,
-      agentId: 'sentinel',
-      agentName: 'Sentinel',
-      model: 'claude-3.7-sonnet',
-      costUsd: 0.0038,
-      result: `Fit score ${nextMock.matchRating} (${scoreLabel})`,
-      reason: nextMock.sentinelSummary,
-      targetCode: code,
-    };
+      setTargets((prev) => [created, ...prev]);
 
-    setTargets((prev) => [newTarget, ...prev]);
-    setLogs((prev) => [sentinelLog, scoutLog, ...prev]);
-    setMockScoutIndex((i) => i + 1);
+      if (input.requestScore) {
+        const req = await queueAgentRequest({
+          requestType: 'score_target',
+          targetId: created.dbId,
+          payload: { company: created.company, role: created.role },
+        });
+        setPendingRequests((prev) => [req, ...prev]);
+      }
 
-    dispatchCampus(
-      'scout_run',
-      'targets',
-      `Scout found ${nextMock.company} — Sentinel scored ${nextMock.matchRating}/100`,
-      [
+      dispatchCampus(
+        'scout_run',
+        'targets',
+        `Saved ${created.company} to Supabase`,
+        [
+          {
+            speaker: 'Scout',
+            line: `Added ${created.company} (${spottedCount + 1}/${MAX_SPOTTED_SLOTS}).`,
+            highlight: true,
+          },
+          {
+            speaker: 'Sentinel',
+            line: input.requestScore
+              ? `Score request queued for ${created.company}.`
+              : `Logged with score ${created.matchRating}/100.`,
+          },
+        ],
+      );
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to save job.';
+      dispatchCampus('idle', 'targets', `Save error: ${msg}`, [
+        { speaker: 'Sentinel', line: `Could not save job: ${msg}`, highlight: true },
+      ]);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLockIn(id: string) {
+    const target = targets.find((t) => t.id === id);
+    if (!target) return;
+
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'locked_in',
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
+
+      const req = await queueAgentRequest({
+        requestType: 'lock_in',
+        targetId: target.dbId,
+        payload: { company: target.company, role: target.role },
+      });
+      setPendingRequests((prev) => [req, ...prev]);
+
+      dispatchCampus('lock_in', 'targets', `Approved ${target.company}`, [
         {
           speaker: 'Sentinel',
-          line: `${nextMock.company} scored ${nextMock.matchRating}/100 (${scoreLabel}). ${
-            nextMock.matchRating >= 80
-              ? 'Worth approving.'
-              : nextMock.matchRating < 70
-                ? 'Probably skip.'
-                : 'Take a look.'
-          }`,
+          line: `${target.company} saved as Approved in Supabase. Ready to apply.`,
           highlight: true,
         },
         {
           speaker: 'Scout',
-          line: `Found ${nextMock.company} (${nextSpotted}/${MAX_SPOTTED_SLOTS}). Handing to Sentinel.`,
+          line: `1 slot opened (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}).`,
         },
-      ],
-    );
+      ]);
+    });
   }
 
-  function handleLockIn(id: string) {
+  async function handleDodge(id: string) {
     const target = targets.find((t) => t.id === id);
     if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({ ...t, status: 'locked_in', updatedAt: now }));
 
-    dispatchCampus('lock_in', 'targets', `Approved ${target.company}`, [
-      {
-        speaker: 'Sentinel',
-        line: `${target.company} moved to In Progress. Ready to apply.`,
-        highlight: true,
-      },
-      {
-        speaker: 'Scout',
-        line: `1 slot opened (${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}).`,
-      },
-    ]);
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'dodged',
+        anchor_hold: false,
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
+
+      const req = await queueAgentRequest({
+        requestType: 'dodge',
+        targetId: target.dbId,
+      });
+      setPendingRequests((prev) => [req, ...prev]);
+
+      dispatchCampus('dodge', 'targets', `Skipped ${target.company}`, [
+        {
+          speaker: 'Scout',
+          line: `Skipped ${target.company}. Inbox now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
+          highlight: true,
+        },
+      ]);
+    });
   }
 
-  function handleDodge(id: string) {
+  async function handleClearAnchorHalt(id: string) {
     const target = targets.find((t) => t.id === id);
     if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({ ...t, status: 'dodged', anchorHold: false, updatedAt: now }));
 
-    dispatchCampus('dodge', 'targets', `Skipped ${target.company}`, [
-      {
-        speaker: 'Scout',
-        line: `Skipped ${target.company}. Inbox now ${Math.max(0, spottedCount - 1)}/${MAX_SPOTTED_SLOTS}.`,
-        highlight: true,
-      },
-    ]);
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        anchor_hold: false,
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
+
+      const req = await queueAgentRequest({
+        requestType: 'release_anchor_halt',
+        targetId: target.dbId,
+      });
+      setPendingRequests((prev) => [req, ...prev]);
+
+      dispatchCampus('anchor_halt', 'comms', `Cleared hold on ${target.company}`, [
+        {
+          speaker: 'Sentinel',
+          line: `Final check cleared for ${target.company}. You can apply now.`,
+          highlight: true,
+        },
+      ]);
+    });
   }
 
-  function handleClearAnchorHalt(id: string) {
+  async function handleLogMatchPlayed(id: string) {
     const target = targets.find((t) => t.id === id);
     if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({ ...t, anchorHold: false, updatedAt: now }));
 
-    dispatchCampus('anchor_halt', 'comms', `Cleared hold on ${target.company}`, [
-      {
-        speaker: 'Sentinel',
-        line: `Final check cleared for ${target.company}. You can apply now.`,
-        highlight: true,
-      },
-    ]);
-  }
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'match_played',
+        anchor_hold: false,
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
 
-  function handleLogMatchPlayed(id: string) {
-    const target = targets.find((t) => t.id === id);
-    if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({
-      ...t,
-      status: 'match_played',
-      anchorHold: false,
-      daysSinceLastActivity: 0,
-      updatedAt: now,
-    }));
-
-    setProgress((prev) => {
-      const nextWeekly = prev.weeklyMatchesPlayed + 1;
+      const nextWeekly = progress.weeklyMatchesPlayed + 1;
       const crossed =
-        prev.weeklyMatchesPlayed < prev.weeklyQuestTarget &&
-        nextWeekly >= prev.weeklyQuestTarget;
-      return {
-        ...prev,
-        xp: prev.xp + XP_REWARDS.matchPlayed,
+        progress.weeklyMatchesPlayed < progress.weeklyQuestTarget &&
+        nextWeekly >= progress.weeklyQuestTarget;
+
+      const savedProgress = await savePlayerProgress(userId, {
+        ...progress,
+        xp: progress.xp + XP_REWARDS.matchPlayed,
         weeklyMatchesPlayed: nextWeekly,
-        streakWeeks: crossed ? prev.streakWeeks + 1 : prev.streakWeeks,
-      };
-    });
+        streakWeeks: crossed ? progress.streakWeeks + 1 : progress.streakWeeks,
+      });
+      setProgress(savedProgress);
 
-    dispatchCampus('match_played', 'comms', `Marked ${target.company} applied (+10 XP)`, [
-      {
-        speaker: 'Sentinel',
-        line: `Application logged for ${target.company} (+10 XP).`,
-        highlight: true,
-      },
-    ]);
-  }
-
-  function handleLogPingSent(id: string) {
-    const target = targets.find((t) => t.id === id);
-    if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({
-      ...t,
-      status: 'ping_sent',
-      pingsSent: t.pingsSent + 1,
-      daysSinceLastActivity: 0,
-      updatedAt: now,
-    }));
-    setProgress((prev) => ({
-      ...prev,
-      xp: prev.xp + XP_REWARDS.pingSent,
-      pingsLogged: prev.pingsLogged + 1,
-    }));
-
-    dispatchCampus('ping_sent', 'comms', `Follow-up sent to ${target.company} (+5 XP)`, [
-      {
-        speaker: 'Sentinel',
-        line: `Follow-up logged for ${target.company} (+5 XP).`,
-        highlight: true,
-      },
-    ]);
-  }
-
-  function handleMarkGoneDark(id: string) {
-    const target = targets.find((t) => t.id === id);
-    if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({
-      ...t,
-      status: 'gone_dark',
-      daysSinceLastActivity: Math.max(14, t.daysSinceLastActivity),
-      updatedAt: now,
-    }));
-
-    dispatchCampus('gone_dark', 'comms', `${target.company} marked No Reply (14d)`, [
-      {
-        speaker: 'Scout',
-        line: `${target.company} has no reply in 14+ days. Added to your Inbox.`,
-        highlight: true,
-      },
-    ]);
-  }
-
-  function handleLogClutchRound(id: string) {
-    const target = targets.find((t) => t.id === id);
-    if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({
-      ...t,
-      status: 'clutch_round',
-      daysSinceLastActivity: 0,
-      updatedAt: now,
-    }));
-    setProgress((prev) => ({
-      ...prev,
-      xp: prev.xp + XP_REWARDS.clutchRound,
-      clutchRoundsLogged: prev.clutchRoundsLogged + 1,
-    }));
-
-    dispatchCampus('clutch_round', 'rank', `Interview at ${target.company} (+50 XP)`, [
-      {
-        speaker: 'Sentinel',
-        line: `Interview logged for ${target.company}! +50 XP added.`,
-        highlight: true,
-      },
-      {
-        speaker: 'Scout',
-        line: `Great news. Keeping the job list focused.`,
-      },
-    ]);
-  }
-
-  function handleLogRoundLost(id: string) {
-    const target = targets.find((t) => t.id === id);
-    if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({
-      ...t,
-      status: 'round_lost',
-      anchorHold: false,
-      updatedAt: now,
-    }));
-
-    const nextShards = progress.armorShards + 1;
-    const forged =
-      Math.floor(nextShards / SHARDS_PER_ARMOR_BADGE) > progress.rejectionArmorBadges;
-
-    setProgress((prev) => {
-      const updated = prev.armorShards + 1;
-      return {
-        ...prev,
-        xp: prev.xp + XP_REWARDS.roundLost,
-        armorShards: updated,
-        rejectionArmorBadges: Math.floor(updated / SHARDS_PER_ARMOR_BADGE),
-      };
-    });
-
-    dispatchCampus(
-      'round_lost',
-      'rank',
-      forged ? 'Rejection Armor badge earned (10/10)' : `Rejection logged (+5 XP, +1 armor piece)`,
-      [
+      dispatchCampus('match_played', 'comms', `Marked ${target.company} applied (+10 XP)`, [
         {
           speaker: 'Sentinel',
-          line: forged
-            ? `10 of 10 armor pieces collected — Rejection Armor badge earned.`
-            : `Rejection logged (+5 XP, +1 armor piece: ${nextShards % 10}/10).`,
+          line: `Application saved for ${target.company} (+10 XP).`,
+          highlight: true,
+        },
+      ]);
+    });
+  }
+
+  async function handleLogPingSent(id: string) {
+    const target = targets.find((t) => t.id === id);
+    if (!target) return;
+
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'ping_sent',
+        pings_sent: target.pingsSent + 1,
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
+
+      const savedProgress = await savePlayerProgress(userId, {
+        ...progress,
+        xp: progress.xp + XP_REWARDS.pingSent,
+        pingsLogged: progress.pingsLogged + 1,
+      });
+      setProgress(savedProgress);
+
+      dispatchCampus('ping_sent', 'comms', `Follow-up sent to ${target.company} (+5 XP)`, [
+        {
+          speaker: 'Sentinel',
+          line: `Follow-up saved for ${target.company} (+5 XP).`,
+          highlight: true,
+        },
+      ]);
+    });
+  }
+
+  async function handleMarkGoneDark(id: string) {
+    const target = targets.find((t) => t.id === id);
+    if (!target) return;
+
+    await runMutation(async () => {
+      const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'gone_dark',
+        last_activity_at: fourteenDaysAgo,
+      });
+      replaceTarget(updated);
+
+      dispatchCampus('gone_dark', 'comms', `${target.company} marked No Reply (14d)`, [
+        {
+          speaker: 'Scout',
+          line: `${target.company} moved to No Reply (14d+) and added to your Inbox.`,
+          highlight: true,
+        },
+      ]);
+    });
+  }
+
+  async function handleLogClutchRound(id: string) {
+    const target = targets.find((t) => t.id === id);
+    if (!target) return;
+
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'clutch_round',
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
+
+      const savedProgress = await savePlayerProgress(userId, {
+        ...progress,
+        xp: progress.xp + XP_REWARDS.clutchRound,
+        clutchRoundsLogged: progress.clutchRoundsLogged + 1,
+      });
+      setProgress(savedProgress);
+
+      dispatchCampus('clutch_round', 'rank', `Interview at ${target.company} (+50 XP)`, [
+        {
+          speaker: 'Sentinel',
+          line: `Interview saved for ${target.company}! +50 XP added.`,
           highlight: true,
         },
         {
           speaker: 'Scout',
-          line: `Cleared off the list. Ready for the next one.`,
+          line: `Great news. Keeping the job list focused.`,
         },
-      ],
-    );
+      ]);
+    });
   }
 
-  function handleLogMatchWon(id: string) {
+  async function handleLogRoundLost(id: string) {
     const target = targets.find((t) => t.id === id);
     if (!target) return;
-    const now = formatTimeStamp();
-    updateTarget(id, (t) => ({ ...t, status: 'match_won', updatedAt: now }));
-    setProgress((prev) => ({ ...prev, seasonComplete: true }));
 
-    dispatchCampus('match_won', 'rank', `Offer received from ${target.company}`, [
-      {
-        speaker: 'Sentinel',
-        line: `Offer logged from ${target.company}. Goal complete!`,
-        highlight: true,
-      },
-      {
-        speaker: 'Scout',
-        line: `Job hunt complete. Well done.`,
-      },
-    ]);
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'round_lost',
+        anchor_hold: false,
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
+
+      const nextShards = progress.armorShards + 1;
+      const nextBadges = Math.floor(nextShards / SHARDS_PER_ARMOR_BADGE);
+      const forged = nextBadges > progress.rejectionArmorBadges;
+
+      const savedProgress = await savePlayerProgress(userId, {
+        ...progress,
+        xp: progress.xp + XP_REWARDS.roundLost,
+        armorShards: nextShards,
+        rejectionArmorBadges: nextBadges,
+      });
+      setProgress(savedProgress);
+
+      dispatchCampus(
+        'round_lost',
+        'rank',
+        forged ? 'Rejection Armor badge earned (10/10)' : `Rejection saved (+5 XP, +1 armor piece)`,
+        [
+          {
+            speaker: 'Sentinel',
+            line: forged
+              ? `10 of 10 armor pieces collected — Rejection Armor badge earned.`
+              : `Rejection saved (+5 XP, +1 armor piece: ${nextShards % 10}/10).`,
+            highlight: true,
+          },
+          {
+            speaker: 'Scout',
+            line: `Cleared off the list. Ready for the next one.`,
+          },
+        ],
+      );
+    });
   }
 
-  function handleUpdateWeeklyQuestTarget(targetNum: number) {
-    setProgress((prev) => ({ ...prev, weeklyQuestTarget: targetNum }));
-    dispatchCampus('idle', 'rank', `Weekly goal set to ${targetNum} applications`, [
-      {
-        speaker: 'Sentinel',
-        line: `Weekly goal updated to ${targetNum} applications per week.`,
-        highlight: true,
-      },
-    ]);
+  async function handleLogMatchWon(id: string) {
+    const target = targets.find((t) => t.id === id);
+    if (!target) return;
+
+    await runMutation(async () => {
+      const updated = await updateTargetRow(target.dbId, {
+        status: 'match_won',
+        last_activity_at: new Date().toISOString(),
+      });
+      replaceTarget(updated);
+
+      const savedProgress = await savePlayerProgress(userId, {
+        ...progress,
+        seasonComplete: true,
+      });
+      setProgress(savedProgress);
+
+      dispatchCampus('match_won', 'rank', `Offer received from ${target.company}`, [
+        {
+          speaker: 'Sentinel',
+          line: `Offer saved from ${target.company}. Goal complete!`,
+          highlight: true,
+        },
+        {
+          speaker: 'Scout',
+          line: `Job hunt complete. Well done.`,
+        },
+      ]);
+    });
+  }
+
+  async function handleUpdateWeeklyQuestTarget(targetNum: number) {
+    await runMutation(async () => {
+      const savedProgress = await savePlayerProgress(userId, {
+        ...progress,
+        weeklyQuestTarget: targetNum,
+      });
+      setProgress(savedProgress);
+      dispatchCampus('idle', 'rank', `Weekly goal saved (${targetNum}/week)`, [
+        {
+          speaker: 'Sentinel',
+          line: `Weekly goal saved as ${targetNum} applications per week.`,
+          highlight: true,
+        },
+      ]);
+    });
   }
 
   const drawerMeta = selectedStation ? DRAWER_COPY[selectedStation] : null;
@@ -608,7 +807,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
         </button>
       </div>
 
-      {/* Top-Right Floating Nav Pill + Day/Night + Sign Out */}
+      {/* Top-Right Floating Nav Pill + Sync + Day/Night + Sign Out */}
       <div className="hud-top-right">
         <nav className="hud-pill" aria-label="Main sections">
           <button
@@ -662,6 +861,16 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
 
         <button
           type="button"
+          className="btn btn--sm"
+          style={{ boxShadow: 'var(--shadow-hud)', border: 0 }}
+          onClick={() => void syncFromSupabase(true)}
+          disabled={syncing}
+        >
+          {syncing ? 'Syncing...' : 'Sync'}
+        </button>
+
+        <button
+          type="button"
           className={`round-hud-btn ${nightMode ? 'round-hud-btn--dark' : ''}`}
           onClick={() => setNightMode((n) => !n)}
           aria-label={nightMode ? 'Switch to day mode' : 'Switch to night mode'}
@@ -686,7 +895,7 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           <div className="radio-popover" role="log" aria-live="polite">
             <div className="section-label" style={{ marginTop: 0 }}>
               <span>Team Updates</span>
-              <span>Scout + Sentinel</span>
+              <span>Supabase Live</span>
             </div>
             {callouts.map((c) => (
               <div key={c.id} className="radio-entry">
@@ -769,27 +978,30 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
             {selectedStation === 'targets' && (
               <TargetBoardScreen
                 targets={targets}
-                canRunMockScout={canRunMockScout}
                 slotsFull={slotsFull}
-                onRunMockScout={handleRunMockScout}
-                onLockIn={handleLockIn}
-                onDodge={handleDodge}
-                onClearAnchorHalt={handleClearAnchorHalt}
-                onLogMatchPlayed={handleLogMatchPlayed}
-                onLogPingSent={handleLogPingSent}
-                onMarkGoneDark={handleMarkGoneDark}
-                onLogClutchRound={handleLogClutchRound}
-                onLogRoundLost={handleLogRoundLost}
-                onLogMatchWon={handleLogMatchWon}
+                pendingScoutCount={pendingScoutCount}
+                busy={busy}
+                onRequestScout={() => void handleRequestScout()}
+                onAddManualJob={handleAddManualJob}
+                onLockIn={(id) => void handleLockIn(id)}
+                onDodge={(id) => void handleDodge(id)}
+                onClearAnchorHalt={(id) => void handleClearAnchorHalt(id)}
+                onLogMatchPlayed={(id) => void handleLogMatchPlayed(id)}
+                onLogPingSent={(id) => void handleLogPingSent(id)}
+                onMarkGoneDark={(id) => void handleMarkGoneDark(id)}
+                onLogClutchRound={(id) => void handleLogClutchRound(id)}
+                onLogRoundLost={(id) => void handleLogRoundLost(id)}
+                onLogMatchWon={(id) => void handleLogMatchWon(id)}
               />
             )}
 
             {selectedStation === 'squad' && (
               <SquadScreen
                 logs={logs}
-                canRunMockScout={canRunMockScout}
+                pendingRequests={pendingRequests}
                 slotsFull={slotsFull}
-                onRunMockScout={handleRunMockScout}
+                busy={busy}
+                onRequestScout={() => void handleRequestScout()}
                 onFocusStation={handleSelectStation}
               />
             )}
@@ -797,18 +1009,18 @@ function CampusWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
             {selectedStation === 'rank' && (
               <RankScreen
                 progress={progress}
-                onUpdateWeeklyQuestTarget={handleUpdateWeeklyQuestTarget}
+                onUpdateWeeklyQuestTarget={(n) => void handleUpdateWeeklyQuestTarget(n)}
               />
             )}
 
             {selectedStation === 'comms' && (
               <CommsScreen
                 items={commsItems}
-                onLockIn={handleLockIn}
-                onDodge={handleDodge}
-                onClearAnchorHalt={handleClearAnchorHalt}
-                onLogPingSent={handleLogPingSent}
-                onLogRoundLost={handleLogRoundLost}
+                onLockIn={(id) => void handleLockIn(id)}
+                onDodge={(id) => void handleDodge(id)}
+                onClearAnchorHalt={(id) => void handleClearAnchorHalt(id)}
+                onLogPingSent={(id) => void handleLogPingSent(id)}
+                onLogRoundLost={(id) => void handleLogRoundLost(id)}
               />
             )}
 

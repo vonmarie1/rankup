@@ -114,9 +114,14 @@ export function RankScreen({
           <span>+{XP_REWARDS.roundLost} XP + 1 armor piece</span>
         </div>
         <div className="spec-row">
-          <span>Season 0 old tracker ({progress.seasonZero.recordsImported} jobs)</span>
+          <span>
+            Season 0 old tracker{' '}
+            {progress.seasonZero.imported
+              ? `(${progress.seasonZero.recordsImported} jobs)`
+              : '(not imported yet)'}
+          </span>
           <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
-            +{progress.seasonZero.xpAwarded} XP
+            {progress.seasonZero.imported ? `+${progress.seasonZero.xpAwarded} XP` : 'Step 3'}
           </span>
         </div>
       </div>

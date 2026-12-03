@@ -44,11 +44,13 @@ export interface SquadAgent {
 
 export interface TargetItem {
   id: string;
+  dbId: number;
   code: string;
   company: string;
   role: string;
   location: string;
   source: string;
+  jobUrl?: string | null;
   matchRating: number;
   status: TargetStatus;
   spottedAt: string;
@@ -57,6 +59,14 @@ export interface TargetItem {
   daysSinceLastActivity: number;
   pingsSent: number;
   anchorHold?: boolean;
+}
+
+export interface AgentRequestItem {
+  id: number;
+  requestType: 'scout_now' | 'lock_in' | 'dodge' | 'release_anchor_halt' | 'score_target';
+  targetId: number | null;
+  status: 'pending' | 'processing' | 'done' | 'failed';
+  createdAt: string;
 }
 
 export interface MatchLogEntry {
@@ -78,6 +88,7 @@ export interface RankTier {
 }
 
 export interface SeasonZeroImport {
+  imported: boolean;
   recordsImported: number;
   xpAwarded: number;
   countedOnce: true;
