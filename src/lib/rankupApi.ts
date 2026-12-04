@@ -129,15 +129,19 @@ function toStringArray(val: unknown): string[] {
     .filter(Boolean);
 }
 
-function parseSentinelPart(raw: unknown): SentinelPart {
-  if (!raw || typeof raw !== 'object') {
-    return { score: 0, quote: '' };
+function parseSentinelPart(raw: unknown): SentinelPart | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
   }
   const rec = raw as Record<string, unknown>;
+  if (rec.score === null || rec.score === undefined || rec.score === '') {
+    return null;
+  }
   const scoreNum = Number(rec.score);
+  if (!Number.isFinite(scoreNum)) return null;
   const quoteStr = typeof rec.quote === 'string' ? rec.quote.trim() : '';
   return {
-    score: Number.isFinite(scoreNum) ? Math.max(0, Math.min(10, scoreNum)) : 0,
+    score: Math.max(0, Math.min(10, scoreNum)),
     quote: quoteStr,
   };
 }
@@ -150,17 +154,16 @@ function parseSentinelDetail(raw: unknown): SentinelDetail | null {
       ? (obj.parts as Record<string, unknown>)
       : {};
 
-  const partKeys: SentinelPartKey[] = ['skills', 'seniority', 'schedule', 'pay', 'track'];
-  const parts = {} as Record<SentinelPartKey, SentinelPart>;
+  const partKeys: SentinelPartKey[] = ['skills', 'seniority', 'track', 'pay', 'schedule'];
+  const parts: Partial<Record<SentinelPartKey, SentinelPart>> = {};
   for (const key of partKeys) {
-    parts[key] = parseSentinelPart(rawParts[key]);
+    const parsed = parseSentinelPart(rawParts[key]);
+    if (parsed) {
+      parts[key] = parsed;
+    }
   }
 
-  const rawBand = typeof obj.band === 'string' ? obj.band : 'Low';
-  const band: SentinelDetail['band'] =
-    rawBand === 'Top Match' || rawBand === 'Strong' || rawBand === 'Good' || rawBand === 'Low'
-      ? rawBand
-      : 'Low';
+  const band = typeof obj.band === 'string' ? obj.band.trim() : '';
 
   return {
     version: typeof obj.version === 'number' ? obj.version : 1,
@@ -171,30 +174,31 @@ function parseSentinelDetail(raw: unknown): SentinelDetail | null {
     hidden_instructions: toStringArray(obj.hidden_instructions),
     red_flags: toStringArray(obj.red_flags),
     parts,
-    model: typeof obj.model === 'string' ? obj.model : '',
-    scored_at: typeof obj.scored_at === 'string' ? obj.scored_at : '',
+    model: typeof obj.model === 'string' ? obj.model.trim() : '',
+    scored_at: typeof obj.scored_at === 'string' ? obj.scored_at.trim() : '',
   };
 }
 
 function mapTarget(row: DbTargetRow): TargetItem {
+  const matchRating = row.match_rating === null ? null : Number(row.match_rating);
   return {
     id: String(row.id),
     dbId: row.id,
     code: formatCode(row.id),
-    company: row.company,
-    role: row.role,
+    company: row.company || 'Unknown company',
+    role: row.role || 'Untitled role',
     location: row.location || 'Unspecified',
     source: row.source || 'Manual',
-    jobUrl: row.job_url,
-    jobDescription: row.job_description ?? null,
+    jobUrl: row.job_url ?? null,
+    jobDescription: typeof row.job_description === 'string' ? row.job_description : null,
     postedAt: row.posted_at ?? null,
     daysSincePosted: row.posted_at ? daysSince(row.posted_at) : null,
-    matchRating: row.match_rating === null ? null : Number(row.match_rating),
+    matchRating,
     status: row.status,
     spottedAt: formatShortDate(row.spotted_at),
     updatedAt: formatShortDate(row.updated_at),
-    sentinelSummary: row.sentinel_summary || '',
-    sentinelDetail: parseSentinelDetail(row.sentinel_detail),
+    sentinelSummary: typeof row.sentinel_summary === 'string' ? row.sentinel_summary : '',
+    sentinelDetail: matchRating === null ? null : parseSentinelDetail(row.sentinel_detail),
     daysSinceLastActivity: daysSince(row.last_activity_at),
     pingsSent: Number(row.pings_sent ?? 0),
     anchorHold: Boolean(row.anchor_hold),

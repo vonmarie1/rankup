@@ -51,13 +51,13 @@ export interface SentinelPart {
 
 export interface SentinelDetail {
   version: number;
-  band: 'Low' | 'Good' | 'Strong' | 'Top Match';
+  band: string;
   summary: string;
   reasons: string[];
   gaps: string[];
   hidden_instructions: string[];
   red_flags: string[];
-  parts: Record<SentinelPartKey, SentinelPart>;
+  parts: Partial<Record<SentinelPartKey, SentinelPart>>;
   model: string;
   scored_at: string;
 }

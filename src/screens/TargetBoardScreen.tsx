@@ -20,6 +20,7 @@ import type {
 import {
   MAX_SPOTTED_SLOTS,
   formatPostedAgo,
+  formatRelativeTime,
   getRarity,
   getRarityLabel,
   getStatusLabel,
@@ -72,10 +73,17 @@ const SCORE_FILTERS: Array<{ value: RarityFilter; label: string }> = [
 const PART_LABELS: Array<{ key: SentinelPartKey; label: string }> = [
   { key: 'skills', label: 'Skills' },
   { key: 'seniority', label: 'Seniority' },
-  { key: 'schedule', label: 'Schedule' },
-  { key: 'pay', label: 'Pay' },
   { key: 'track', label: 'Track' },
+  { key: 'pay', label: 'Pay' },
+  { key: 'schedule', label: 'Schedule' },
 ];
+
+function getBandTone(band: string): 'top' | 'strong' | 'default' {
+  const lower = band.trim().toLowerCase();
+  if (lower === 'top match') return 'top';
+  if (lower === 'strong') return 'strong';
+  return 'default';
+}
 
 export function TargetBoardScreen({
   targets,
@@ -103,6 +111,10 @@ export function TargetBoardScreen({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [openFitIds, setOpenFitIds] = useState<Record<string, boolean>>({});
   const [openDescIds, setOpenDescIds] = useState<Record<string, boolean>>({});
+  const [activeQuoteByTarget, setActiveQuoteByTarget] = useState<
+    Record<string, SentinelPartKey | null>
+  >({});
+  const [checkedInstructions, setCheckedInstructions] = useState<Record<string, boolean>>({});
 
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
@@ -138,6 +150,17 @@ export function TargetBoardScreen({
 
   function toggleDesc(id: string) {
     setOpenDescIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  function togglePartQuote(targetId: string, key: SentinelPartKey) {
+    setActiveQuoteByTarget((prev) => ({
+      ...prev,
+      [targetId]: prev[targetId] === key ? null : key,
+    }));
+  }
+
+  function toggleChecklistItem(checkKey: string) {
+    setCheckedInstructions((prev) => ({ ...prev, [checkKey]: !prev[checkKey] }));
   }
 
   async function handleAddSubmit(e: FormEvent) {
@@ -346,25 +369,32 @@ export function TargetBoardScreen({
         <div className="card-stack">
           {visible.map((target) => {
             const hasScore = target.matchRating !== null;
-            const rarity = getRarity(target.matchRating);
-            const scoreLabel = target.sentinelDetail
-              ? target.sentinelDetail.band
-              : getRarityLabel(target.matchRating);
-            const isTop = hasScore && rarity === 'Legendary';
-            const isStrong = hasScore && rarity === 'Epic';
+            const detail = target.sentinelDetail;
+            const bandLabel = detail?.band || getRarityLabel(target.matchRating);
+            const bandTone = hasScore ? getBandTone(bandLabel) : 'default';
             const expiredSilent = isExpiredNoReply(target);
             const postedLabel = formatPostedAgo(target.daysSincePosted);
             const isHimalayas = target.source.trim().toLowerCase() === 'himalayas';
             const safeJobUrl = isSafeHttpUrl(target.jobUrl) ? target.jobUrl : null;
             const hasDescription = Boolean(target.jobDescription && target.jobDescription.trim());
-            const detail = target.sentinelDetail;
             const fitOpen = Boolean(openFitIds[target.id]);
             const descOpen = Boolean(openDescIds[target.id]);
+            const activePartKey = activeQuoteByTarget[target.id] ?? null;
+
+            const hiddenInstructions = detail?.hidden_instructions ?? [];
+            const allChecked =
+              hiddenInstructions.length > 0 &&
+              hiddenInstructions.every((_, idx) => Boolean(checkedInstructions[`${target.id}:${idx}`]));
+
+            const scoredRel = formatRelativeTime(detail?.scored_at);
+            const scoredFooterParts: string[] = [];
+            if (detail?.model) scoredFooterParts.push(`Scored by ${detail.model}`);
+            if (scoredRel) scoredFooterParts.push(scoredRel);
 
             return (
               <article
                 key={target.id}
-                className={`item-card ${isTop ? 'item-card--legendary' : ''}`}
+                className={`item-card ${bandTone === 'top' ? 'item-card--legendary' : ''}`}
               >
                 <div className="item-top">
                   <div>
@@ -405,24 +435,81 @@ export function TargetBoardScreen({
 
                   <div
                     className={`rating-badge tabular ${
-                      isTop
+                      bandTone === 'top'
                         ? 'rating-badge--legendary'
-                        : isStrong
+                        : bandTone === 'strong'
                           ? 'rating-badge--epic'
                           : ''
                     }`}
                     title="Fit score out of 100"
                   >
                     <div className="rating-val">{hasScore ? target.matchRating : '--'}</div>
-                    <div className="rating-tier">{scoreLabel}</div>
+                    <div className="rating-tier">{bandLabel}</div>
                   </div>
                 </div>
 
                 {/* Plain summary text (never parsed as JSON) */}
                 {detail ? (
-                  <p className="item-note">{target.sentinelSummary || detail.summary}</p>
+                  (target.sentinelSummary || detail.summary) && (
+                    <p className="item-note">{target.sentinelSummary || detail.summary}</p>
+                  )
                 ) : (
                   target.sentinelSummary && <p className="item-note">{target.sentinelSummary}</p>
+                )}
+
+                {/* Impossible-to-miss checklist when hidden_instructions exist */}
+                {hiddenInstructions.length > 0 && (
+                  <div className="fit-callout--checklist" role="region" aria-label="Before you apply, do this">
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginBottom: 6,
+                      }}
+                    >
+                      <span className="fit-callout-title" style={{ marginBottom: 0, color: '#7a4908' }}>
+                        <IconAlert size={13} />
+                        Before you apply, do this
+                      </span>
+                      {allChecked && (
+                        <span className="status-tag status-tag--accent">All checked</span>
+                      )}
+                    </div>
+                    <div className="checklist-items">
+                      {hiddenInstructions.map((inst, idx) => {
+                        const key = `${target.id}:${idx}`;
+                        const checked = Boolean(checkedInstructions[key]);
+                        return (
+                          <div
+                            key={key}
+                            className="checklist-row"
+                            role="checkbox"
+                            aria-checked={checked}
+                            tabIndex={0}
+                            onClick={() => toggleChecklistItem(key)}
+                            onKeyDown={(e) => {
+                              if (e.key === ' ' || e.key === 'Enter') {
+                                e.preventDefault();
+                                toggleChecklistItem(key);
+                              }
+                            }}
+                          >
+                            <span
+                              className={`checklist-box ${checked ? 'checklist-box--checked' : ''}`}
+                              aria-hidden="true"
+                            >
+                              {checked && <IconCheck size={11} />}
+                            </span>
+                            <span className={checked ? 'checklist-text--checked' : undefined}>
+                              {inst}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
 
                 {/* Collapsible Fit details, Job description, and Open job link */}
@@ -436,15 +523,9 @@ export function TargetBoardScreen({
                         aria-expanded={fitOpen}
                       >
                         <span>Fit details</span>
-                        {detail.hidden_instructions.length > 0 && (
-                          <span className="status-tag status-tag--accent">
-                            {detail.hidden_instructions.length} rule
-                            {detail.hidden_instructions.length === 1 ? '' : 's'}
-                          </span>
-                        )}
                         {detail.red_flags.length > 0 && (
                           <span className="status-tag status-tag--warn">
-                            {detail.red_flags.length} warning
+                            {detail.red_flags.length} flag
                             {detail.red_flags.length === 1 ? '' : 's'}
                           </span>
                         )}
@@ -483,56 +564,76 @@ export function TargetBoardScreen({
                   </div>
                 )}
 
-                {/* Expandable Fit details from sentinel_detail */}
+                {/* Expandable Sentinel panel from sentinel_detail */}
                 {detail && fitOpen && (
                   <div className="fit-details-box tabular">
                     <div className="fit-head-row">
-                      <span>
-                        {detail.band}
-                        {hasScore ? ` · ${target.matchRating}/100` : ''}
-                      </span>
-                      {detail.model && (
-                        <span style={{ color: 'var(--ink-muted)', fontWeight: 500, fontSize: 11 }}>
-                          {detail.model}
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span
+                          className={`status-tag ${
+                            bandTone === 'top' || bandTone === 'strong' ? 'status-tag--accent' : ''
+                          }`}
+                        >
+                          {bandLabel}
                         </span>
-                      )}
+                        {hasScore && <span>{target.matchRating}/100</span>}
+                      </span>
                     </div>
 
                     {detail.summary && (
                       <div style={{ fontSize: 12.5, color: 'var(--ink-body)' }}>{detail.summary}</div>
                     )}
 
-                    {detail.hidden_instructions.length > 0 && (
-                      <div className="fit-callout fit-callout--instructions">
-                        <div className="fit-callout-title">
-                          <IconAlert size={12} />
-                          Before you apply
-                        </div>
-                        <ul className="fit-list">
-                          {detail.hidden_instructions.map((inst, idx) => (
-                            <li key={idx}>{inst}</li>
-                          ))}
-                        </ul>
+                    {/* 5 Part Bars with hover tooltip & tap-to-reveal quote */}
+                    <div>
+                      <div className="fit-subhead">
+                        <span>Breakdown</span>
+                        <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>
+                          Hover or tap a bar for quote
+                        </span>
                       </div>
-                    )}
+                      <div className="parts-stack">
+                        {PART_LABELS.map(({ key, label }) => {
+                          const part = detail.parts[key];
+                          const hasPart = Boolean(part);
+                          const score = part ? part.score : null;
+                          const quote = part?.quote ? part.quote : 'Not stated in the post';
+                          const isSelected = activePartKey === key;
 
-                    {detail.red_flags.length > 0 && (
-                      <div className="fit-callout fit-callout--warning">
-                        <div className="fit-callout-title">
-                          <IconAlert size={12} />
-                          Warnings
-                        </div>
-                        <ul className="fit-list">
-                          {detail.red_flags.map((flag, idx) => (
-                            <li key={idx}>{flag}</li>
-                          ))}
-                        </ul>
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              className={`part-btn ${isSelected ? 'part-btn--active' : ''}`}
+                              title={`${label}: ${quote}`}
+                              aria-expanded={isSelected}
+                              onClick={() => togglePartQuote(target.id, key)}
+                            >
+                              <div className="part-top">
+                                <span>{label}</span>
+                                <span>{hasPart && score !== null ? `${score}/10` : '--/10'}</span>
+                              </div>
+                              <div className="part-bar-track" aria-hidden="true">
+                                <div
+                                  className="part-bar-fill"
+                                  style={{
+                                    width:
+                                      hasPart && score !== null
+                                        ? `${Math.max(0, Math.min(100, score * 10))}%`
+                                        : '0%',
+                                  }}
+                                />
+                              </div>
+                              {isSelected && <div className="part-quote">{quote}</div>}
+                            </button>
+                          );
+                        })}
                       </div>
-                    )}
+                    </div>
 
                     {detail.reasons.length > 0 && (
-                      <div>
-                        <div className="fit-subhead">Why it fits</div>
+                      <div className="fit-callout fit-callout--green">
+                        <div className="fit-callout-title">Reasons</div>
                         <ul className="fit-list">
                           {detail.reasons.map((reason, idx) => (
                             <li key={idx}>{reason}</li>
@@ -542,8 +643,8 @@ export function TargetBoardScreen({
                     )}
 
                     {detail.gaps.length > 0 && (
-                      <div>
-                        <div className="fit-subhead">Gaps</div>
+                      <div className="fit-callout fit-callout--amber">
+                        <div className="fit-callout-title">Gaps</div>
                         <ul className="fit-list">
                           {detail.gaps.map((gap, idx) => (
                             <li key={idx}>{gap}</li>
@@ -552,31 +653,23 @@ export function TargetBoardScreen({
                       </div>
                     )}
 
-                    <div>
-                      <div className="fit-subhead">Breakdown</div>
-                      <div className="parts-stack">
-                        {PART_LABELS.map(({ key, label }) => {
-                          const part = detail.parts[key];
-                          const score = part ? part.score : 0;
-                          const quote = part?.quote ? part.quote : 'Not stated in the post';
-                          return (
-                            <div key={key} className="part-row">
-                              <div className="part-top">
-                                <span>{label}</span>
-                                <span>{score}/10</span>
-                              </div>
-                              <div className="part-bar-track" aria-hidden="true">
-                                <div
-                                  className="part-bar-fill"
-                                  style={{ width: `${Math.max(0, Math.min(100, score * 10))}%` }}
-                                />
-                              </div>
-                              <div className="part-quote">{quote}</div>
-                            </div>
-                          );
-                        })}
+                    {detail.red_flags.length > 0 && (
+                      <div className="fit-callout fit-callout--red">
+                        <div className="fit-callout-title">
+                          <IconAlert size={12} />
+                          Red flags
+                        </div>
+                        <ul className="fit-list">
+                          {detail.red_flags.map((flag, idx) => (
+                            <li key={idx}>{flag}</li>
+                          ))}
+                        </ul>
                       </div>
-                    </div>
+                    )}
+
+                    {scoredFooterParts.length > 0 && (
+                      <div className="fit-footer-meta">{scoredFooterParts.join(' · ')}</div>
+                    )}
                   </div>
                 )}
 

@@ -70,6 +70,21 @@ export function formatPostedAgo(days: number | null | undefined): string | null 
   return `Posted ${days} days ago`;
 }
 
+export function formatRelativeTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays === 1) return '1 day ago';
+  return `${diffDays} days ago`;
+}
+
 export function formatActivityResult(agentId: AgentId, rawResult: string): string {
   const trimmed = rawResult.trim();
   const foundMatch = /^found_(\d+)$/i.exec(trimmed);

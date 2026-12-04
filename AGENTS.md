@@ -69,3 +69,9 @@ n8n workflows, AI prompts, auto-sending applications, CV tailoring, public demo 
 - **Himalayas credit rule (required):** any job with `source = 'Himalayas'` must display a visible `"via Himalayas"` link to `https://himalayas.app`, and its Open/Apply button must use `job_url` (their `applicationLink`).
 - Sentinel display: if `sentinel_detail` is present, render band, summary, reasons, gaps, highlighted `hidden_instructions` (must follow when applying), warning-styled `red_flags`, and the 5 `parts` scores with quotes. If `sentinel_detail` is null, show `sentinel_summary` as plain text (Season 0 and manual jobs). Never parse `sentinel_summary` as JSON.
 - Deploy to Vercel once verified.
+
+## Dec 4 status
+- 18 rows in `public.targets` now have real `job_description`, `match_rating`, `sentinel_summary`, and `sentinel_detail` (jsonb) data.
+- Himalayas rows (`source = 'Himalayas'`) have `posted_at`; Season 0 rows have `job_description` with no `posted_at` and some have no `job_url` — UI hides missing fields cleanly.
+- Sentinel scoring rules (schedule, seniority, SMM track) will evolve; UI treats `match_rating` and `sentinel_detail.band` as data without hardcoding thresholds on top of `sentinel_detail`.
+- Sentinel UI panel built: score + band badge + summary, 5 part bars (`skills`, `seniority`, `track`, `pay`, `schedule`) with hover/tap quotes, color-coded Reasons (green) / Gaps (amber) / Red flags (red), impossible-to-miss `"Before you apply, do this"` checklist for `hidden_instructions`, and `"Scored by <model> · <scored_at relative>"` footer.
