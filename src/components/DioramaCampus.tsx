@@ -315,8 +315,8 @@ export function DioramaCampus({
   const sentinelBubbleRef = useRef<HTMLDivElement | null>(null);
 
   const [bubbleText, setBubbleText] = useState<{ scout: string; sentinel: string }>({
-    scout: 'Ready to find jobs (4/10 open).',
-    sentinel: 'Ready to score new jobs.',
+    scout: 'Syncing job inbox...',
+    sentinel: 'Syncing scores...',
   });
 
   const nightRef = useRef(nightMode);
@@ -360,14 +360,15 @@ export function DioramaCampus({
   }, [zoomCommand]);
 
   useEffect(() => {
-    if (directive.seq === 0) return;
     if (directive.scoutLine || directive.sentinelLine) {
       setBubbleText((prev) => ({
         scout: directive.scoutLine ?? prev.scout,
         sentinel: directive.sentinelLine ?? prev.sentinel,
       }));
     }
-    controlsRef.current?.runDirective(directive);
+    if (directive.seq > 0) {
+      controlsRef.current?.runDirective(directive);
+    }
   }, [directive]);
 
   useEffect(() => {

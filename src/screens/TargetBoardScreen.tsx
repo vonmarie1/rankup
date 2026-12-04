@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   IconAlert,
   IconCheck,
@@ -85,6 +85,37 @@ function getBandTone(band: string): 'top' | 'strong' | 'default' {
   return 'default';
 }
 
+function getChecklistStorageKey(targetId: string): string {
+  return `rankup:checklist:${targetId}`;
+}
+
+function readChecklistForTarget(targetId: string): Record<number, boolean> {
+  try {
+    const raw = window.localStorage.getItem(getChecklistStorageKey(targetId));
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<number, boolean> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const idx = Number(k);
+      if (Number.isInteger(idx) && idx >= 0 && v === true) {
+        out[idx] = true;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeChecklistForTarget(targetId: string, state: Record<number, boolean>) {
+  try {
+    window.localStorage.setItem(getChecklistStorageKey(targetId), JSON.stringify(state));
+  } catch {
+    // Fallback gracefully if localStorage is blocked or unavailable
+  }
+}
+
 export function TargetBoardScreen({
   targets,
   slotsFull,
@@ -114,7 +145,23 @@ export function TargetBoardScreen({
   const [activeQuoteByTarget, setActiveQuoteByTarget] = useState<
     Record<string, SentinelPartKey | null>
   >({});
-  const [checkedInstructions, setCheckedInstructions] = useState<Record<string, boolean>>({});
+  const [checkedByTarget, setCheckedByTarget] = useState<
+    Record<string, Record<number, boolean>>
+  >({});
+
+  useEffect(() => {
+    setCheckedByTarget((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const t of targets) {
+        if (t.sentinelDetail && t.sentinelDetail.hidden_instructions.length > 0 && !(t.id in next)) {
+          next[t.id] = readChecklistForTarget(t.id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [targets]);
 
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
@@ -159,8 +206,18 @@ export function TargetBoardScreen({
     }));
   }
 
-  function toggleChecklistItem(checkKey: string) {
-    setCheckedInstructions((prev) => ({ ...prev, [checkKey]: !prev[checkKey] }));
+  function toggleChecklistItem(targetId: string, index: number) {
+    setCheckedByTarget((prev) => {
+      const currentForTarget = prev[targetId] ?? readChecklistForTarget(targetId);
+      const nextForTarget: Record<number, boolean> = { ...currentForTarget };
+      if (nextForTarget[index]) {
+        delete nextForTarget[index];
+      } else {
+        nextForTarget[index] = true;
+      }
+      writeChecklistForTarget(targetId, nextForTarget);
+      return { ...prev, [targetId]: nextForTarget };
+    });
   }
 
   async function handleAddSubmit(e: FormEvent) {
@@ -382,9 +439,10 @@ export function TargetBoardScreen({
             const activePartKey = activeQuoteByTarget[target.id] ?? null;
 
             const hiddenInstructions = detail?.hidden_instructions ?? [];
+            const targetChecklist = checkedByTarget[target.id] ?? {};
             const allChecked =
               hiddenInstructions.length > 0 &&
-              hiddenInstructions.every((_, idx) => Boolean(checkedInstructions[`${target.id}:${idx}`]));
+              hiddenInstructions.every((_, idx) => Boolean(targetChecklist[idx]));
 
             const scoredRel = formatRelativeTime(detail?.scored_at);
             const scoredFooterParts: string[] = [];
@@ -448,11 +506,9 @@ export function TargetBoardScreen({
                   </div>
                 </div>
 
-                {/* Plain summary text (never parsed as JSON) */}
+                {/* Show sentinel_detail.summary when present; fall back to sentinel_summary only when sentinel_detail is null */}
                 {detail ? (
-                  (target.sentinelSummary || detail.summary) && (
-                    <p className="item-note">{target.sentinelSummary || detail.summary}</p>
-                  )
+                  detail.summary && <p className="item-note">{detail.summary}</p>
                 ) : (
                   target.sentinelSummary && <p className="item-note">{target.sentinelSummary}</p>
                 )}
@@ -479,20 +535,19 @@ export function TargetBoardScreen({
                     </div>
                     <div className="checklist-items">
                       {hiddenInstructions.map((inst, idx) => {
-                        const key = `${target.id}:${idx}`;
-                        const checked = Boolean(checkedInstructions[key]);
+                        const checked = Boolean(targetChecklist[idx]);
                         return (
                           <div
-                            key={key}
+                            key={`${target.id}:${idx}`}
                             className="checklist-row"
                             role="checkbox"
                             aria-checked={checked}
                             tabIndex={0}
-                            onClick={() => toggleChecklistItem(key)}
+                            onClick={() => toggleChecklistItem(target.id, idx)}
                             onKeyDown={(e) => {
                               if (e.key === ' ' || e.key === 'Enter') {
                                 e.preventDefault();
-                                toggleChecklistItem(key);
+                                toggleChecklistItem(target.id, idx);
                               }
                             }}
                           >
