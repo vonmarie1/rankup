@@ -22,6 +22,12 @@ const PARTS: Array<[SentinelPartKey, string]> = [
   ['schedule', 'Schedule'],
 ];
 
+// These sites let Rankup show their jobs for free and ask for a link back.
+const JOB_SITES: Record<string, string | undefined> = {
+  himalayas: 'https://himalayas.app',
+  jobicy: 'https://jobicy.com',
+};
+
 const ticksKey = (id: string) => `rankup:ticks:${id}`;
 
 function readTicks(id: string): string[] {
@@ -90,7 +96,7 @@ function JobCard({ job, busy, boardFull, actions }: {
   const url = isSafeHttpUrl(job.jobUrl) ? job.jobUrl : null;
   const post = useMemo(() => splitPost(job.jobDescription), [job.jobDescription]);
   const hidden = useMemo(() => hiddenInstructions(detail, job.jobDescription), [detail, job.jobDescription]);
-  const fromHimalayas = job.source.trim().toLowerCase() === 'himalayas';
+  const jobSite = JOB_SITES[job.source.trim().toLowerCase()];
   const waiting = !isExpiredNoReply(job) && ['match_played', 'ping_sent', 'gone_dark'].includes(job.status);
   const button = (text: string, run: (id: string) => void, main = false, disabled = false) => (
     <button type="button" className={main ? 'btn' : 'btn btn-alt'} disabled={busy || disabled} onClick={() => run(job.id)}>
@@ -174,8 +180,8 @@ function JobCard({ job, busy, boardFull, actions }: {
 
       <p className="fine job-meta">
         <span>{job.location}</span>
-        {fromHimalayas ? (
-          <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">via Himalayas</a>
+        {jobSite ? (
+          <a href={jobSite} target="_blank" rel="noopener">via {job.source}</a>
         ) : (
           <span>{job.source}</span>
         )}

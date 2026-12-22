@@ -32,7 +32,7 @@ Rankup is Vonmar's job-hunt pipeline shown as a small pixel-art office. This rep
 - The app says Finder and Scorer. The database and n8n still say `scout` and `sentinel`, and the old status names (`target_spotted`, `locked_in`, `match_played`...) stay in the database because n8n uses them. `src/utils/jobs.ts` turns them into plain words.
 - Old XP, armor and badge columns stay in `player_progress`, but the app no longer shows or changes them.
 - Rule: describe Folded Studio as a shop Vonmar runs. Never use "own", "co-owner", "founder" or similar words about Folded Studio or Night Shift Life in any app text or generated content.
-- Any job from Himalayas must show a visible "via Himalayas" link.
+- Any job from Himalayas or Jobicy must show a visible "via ..." link to that site, and **Open post** must use the `job_url` they gave.
 
 Scores of 70 or more are shown in green.
 

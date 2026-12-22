@@ -16,7 +16,7 @@ Web app (React)  --writes a request row-->  Supabase (PostgreSQL)
                     +------------------------------+------------------------------+
                     |                                                             |
             Scout (Finder)                                              Sentinel (Scorer)
-   pulls job posts from an API, filters                     Gemini reads the job post and the
+   pulls job posts from two APIs, filters                   Gemini reads the job post and the
    out stale, senior and scam-like posts,                   candidate profile and returns structured
    removes duplicates                                       JSON; code turns it into a 0-100 score
                     |                                                             |
@@ -39,7 +39,7 @@ Sentinel scores each job on five parts, each from 0 to 10, with a quote from the
 | Seniority | Entry level, 1-2 years, mid level or senior |
 | Schedule | Whether the shift falls in the candidate's working hours (Manila time) |
 | Pay | Whether the pay meets the candidate's floor |
-| Track | Whether the role is in one of the candidate's two career tracks |
+| Track | Whether the main work is AI automation. If it isn't, the total score is capped at 45 |
 
 It also returns **reasons**, **gaps**, **red flags** and **hidden application instructions**, such as "start your message with..." lines that employers use to filter applicants.
 
