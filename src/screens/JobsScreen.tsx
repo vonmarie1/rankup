@@ -148,6 +148,12 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
         <p className="warning"><strong>Be careful:</strong> {detail.red_flags.join('. ')}</p>
       )}
 
+      {(detail?.work_setup?.kind === 'hybrid' || detail?.work_setup?.kind === 'onsite') && (
+        <p className="warning">
+          <strong>{detail.work_setup.kind === 'onsite' ? 'Office job:' : 'Part office, part home:'}</strong> {detail.work_setup.quote}
+        </p>
+      )}
+
       {job.matchRating === null && !isFinished(job) && (
         waiting ? (
           <p className="soft">Scorer will read this in about 2 minutes.</p>
@@ -214,7 +220,7 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
           {detail && <PlainList title="Good fit" items={detail.reasons} />}
           {detail && <PlainList title="Missing" items={detail.gaps} />}
           {detail?.model && <p className="fine">Scored by {detail.model}</p>}
-          {detail?.backup_reason && <p className="fine">This is the backup model, which is less accurate. The main one failed: {detail.backup_reason}</p>}
+          {detail?.backup_reason && <p className="fine">The backup model scored this because the main one failed: {detail.backup_reason}</p>}
           {confirmDelete ? (
             <div className="actions">
               <span>Delete this job for good?</span>

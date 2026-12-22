@@ -164,6 +164,11 @@ function parseSentinelDetail(raw: unknown): SentinelDetail | null {
   const rawPost =
     obj.post && typeof obj.post === 'object' && !Array.isArray(obj.post) ? (obj.post as Record<string, unknown>) : null;
 
+  const rawSetup =
+    obj.work_setup && typeof obj.work_setup === 'object' && !Array.isArray(obj.work_setup)
+      ? (obj.work_setup as Record<string, unknown>)
+      : null;
+
   const band = typeof obj.band === 'string' ? obj.band.trim() : '';
 
   return {
@@ -179,6 +184,10 @@ function parseSentinelDetail(raw: unknown): SentinelDetail | null {
       nice_to_have: toStringArray(rawPost.nice_to_have),
       requirements: toStringArray(rawPost.requirements),
       how_to_apply: toStringArray(rawPost.how_to_apply),
+    },
+    work_setup: rawSetup && {
+      kind: typeof rawSetup.kind === 'string' ? rawSetup.kind : 'unclear',
+      quote: typeof rawSetup.quote === 'string' ? rawSetup.quote.trim() : '',
     },
     parts,
     model: typeof obj.model === 'string' ? obj.model.trim() : '',

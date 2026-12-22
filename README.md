@@ -42,13 +42,13 @@ Sentinel scores each job on five parts, each from 0 to 10, with a quote from the
 | Pay | Whether the pay meets the candidate's floor |
 | Track | Whether the main work is AI automation. If it isn't, the total score is capped at 45 |
 
-If the main Gemini model fails or gives an incomplete answer, a lighter backup model scores the job. The app shows which model was used and why.
+If the main Gemini model fails or gives an incomplete answer, a second model scores the job. The app shows which model was used and why.
 
-It also returns **reasons**, **gaps**, **red flags** and **hidden application instructions**, such as "start your message with..." lines that employers use to filter applicants.
+It also returns **reasons**, **gaps**, **red flags** and **hidden application instructions**, such as "start your message with..." lines that employers use to filter applicants. Office and hybrid jobs get a warning that quotes the post.
 
 **What I learned while building it:**
 - Letting the model do time-zone math was unreliable, so Gemini only extracts the raw shift and n8n code converts it to Manila time and scores it.
-- I tested Sentinel against jobs I had labeled by hand. The first model matched my labels only 6 out of 13 times, mostly because its skills scores changed between runs on the same job. Switching to a stronger model raised it to 11 out of 13.
+- I tested Sentinel against jobs I had labeled by hand. The first model matched my labels only 6 out of 13 times, mostly because its skills scores changed between runs on the same job. Switching to a stronger model raised it to 11 out of 13. In a later test on nine new jobs with Gemini Helium, I decided before seeing each score: it matched all eight clear answers, and the job I was torn on scored one point below the line.
 
 ## The office
 

@@ -45,6 +45,8 @@ export interface SentinelDetail {
   hidden_instructions: string[];
   red_flags: string[];
   post?: PostLists | null;
+  /** Where the work is done, in the post's own words. Jobs scored before v9 don't have this. */
+  work_setup?: { kind: string; quote: string } | null;
   parts: Partial<Record<SentinelPartKey, SentinelPart>>;
   model: string;
   /** Why the main model wasn't used. Empty when it was. */
