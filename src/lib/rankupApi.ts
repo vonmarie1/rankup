@@ -182,6 +182,7 @@ function parseSentinelDetail(raw: unknown): SentinelDetail | null {
     },
     parts,
     model: typeof obj.model === 'string' ? obj.model.trim() : '',
+    backup_reason: typeof obj.backup_reason === 'string' ? obj.backup_reason.trim() : '',
     scored_at: typeof obj.scored_at === 'string' ? obj.scored_at.trim() : '',
   };
 }
@@ -364,6 +365,17 @@ export async function loadWorkspaceData(userId: string): Promise<WorkspacePayloa
       ? mapRequest(latestScoutRes.data as DbRequestRow)
       : null,
   };
+}
+
+/** How requests that just left the queue ended. */
+export async function loadRequestResults(userId: string, ids: number[]): Promise<AgentRequestItem[]> {
+  const { data, error } = await requireClient()
+    .from('agent_requests')
+    .select('id, request_type, target_id, status, error_message, created_at, processed_at')
+    .eq('user_id', userId)
+    .in('id', ids);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as DbRequestRow[]).map(mapRequest);
 }
 
 export async function pollAgentRequests(userId: string): Promise<{

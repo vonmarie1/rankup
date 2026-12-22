@@ -47,6 +47,8 @@ export interface SentinelDetail {
   post?: PostLists | null;
   parts: Partial<Record<SentinelPartKey, SentinelPart>>;
   model: string;
+  /** Why the main model wasn't used. Empty when it was. */
+  backup_reason?: string;
   scored_at: string;
 }
 

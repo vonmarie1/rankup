@@ -6,6 +6,7 @@ import { Panel } from './components/Panel';
 import {
   createManualTarget,
   deleteTargetRow,
+  loadRequestResults,
   loadWorkspaceData,
   pollAgentRequests,
   queueAgentRequest,
@@ -26,7 +27,7 @@ import type {
   PlayerProgress,
   TargetItem,
 } from './types/rankup';
-import { GOOD_SCORE, MAX_NEW_JOBS, isNew, needsAction, plain } from './utils/jobs';
+import { GOOD_SCORE, MAX_NEW_JOBS, MAX_WAITING_JOBS, isNew, lacksPost, needsAction, plain, scorerProblem } from './utils/jobs';
 
 const PLACES: Array<[PlaceId, string]> = [
   ['jobs', 'Jobs'],
@@ -58,13 +59,11 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const openRequests = useRef<number[]>([]);
-  const waitingScores = useRef<number[]>([]);
 
   const load = useCallback(async () => {
     try {
       const fresh = await loadWorkspaceData(userId);
       openRequests.current = fresh.pendingRequests.map((req) => req.id);
-      waitingScores.current = fresh.pendingRequests.flatMap((req) => (req.requestType === 'score_target' && req.targetId ? [req.targetId] : []));
       setData(fresh);
       setError(null);
       return fresh;
@@ -84,22 +83,28 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
       try {
         const queue = await pollAgentRequests(userId);
         const now = queue.pendingRequests.map((req) => req.id);
-        const finished = openRequests.current.some((id) => !now.includes(id));
-        const scoredIds = waitingScores.current.filter((job) => !queue.pendingRequests.some((req) => req.targetId === job));
-        waitingScores.current = waitingScores.current.filter((job) => !scoredIds.includes(job));
-        openRequests.current = now;
-        if (!finished) {
+        const finished = openRequests.current.filter((id) => !now.includes(id));
+        if (finished.length === 0) {
+          openRequests.current = now;
           setData((prev) => prev && { ...prev, ...queue });
           return;
         }
+        const before = openRequests.current;
         const fresh = await load();
         if (!fresh) return;
-        if (queue.latestScoutRequest?.status === 'failed') {
-          setError(`Finder had a problem: ${plain(queue.latestScoutRequest.errorMessage || 'no reason was saved.')}`);
+        const results = await loadRequestResults(userId, before.filter((id) => !openRequests.current.includes(id)));
+        const failed = results.filter((req) => req.status === 'failed');
+        const finderFailed = failed.find((req) => req.requestType === 'scout_now');
+        const scorerFailed = failed.filter((req) => req.requestType === 'score_target');
+        if (finderFailed) {
+          setError(`Finder had a problem: ${plain(finderFailed.errorMessage || 'no reason was saved.')}`);
+        } else if (scorerFailed.length > 0) {
+          const job = fresh.targets.find((t) => t.dbId === scorerFailed[0].targetId);
+          const who = scorerFailed.length > 1 ? `${scorerFailed.length} jobs` : job?.company ?? 'a job';
+          const old = scorerFailed.length === 1 && job && job.matchRating !== null ? ` ${job.matchRating} is still the old score.` : '';
+          setError(`Scorer couldn't read ${who}. ${scorerProblem(scorerFailed[0].errorMessage)}${old}`);
         } else {
-          const missed = fresh.targets.find((t) => scoredIds.includes(t.dbId) && t.matchRating === null);
-          if (missed) setError(`Scorer couldn't score ${missed.company}. Open the job and try again.`);
-          else setNote('Your helpers finished. The board is up to date.');
+          setNote('Your helpers finished. The board is up to date.');
         }
       } catch {
         // Try again on the next check.
@@ -109,9 +114,12 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
   }, [load, userId]);
 
   const jobs = useMemo(() => data?.targets ?? [], [data]);
-  const newJobs = jobs.filter(isNew);
+  const newJobs = jobs.filter((job) => isNew(job) && !lacksPost(job));
+  const waitingJobs = jobs.filter((job) => isNew(job) && lacksPost(job));
   const inbox = jobs.filter(needsAction);
   const boardFull = newJobs.length >= MAX_NEW_JOBS;
+  const waitingFull = waitingJobs.length >= MAX_WAITING_JOBS;
+  const noRoom = boardFull && waitingFull;
   const scout = data?.latestScoutRequest ?? null;
   const finderBusy = isOpen(scout);
   const beingScored = (data?.pendingRequests ?? []).flatMap((req) => (req.requestType === 'score_target' && req.targetId ? [String(req.targetId)] : []));
@@ -182,7 +190,8 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
     offer: (id) =>
       void changeJob(id, { status: 'match_won' }, (c) => `You got an offer from ${c}!`, (p) => ({ ...p, seasonComplete: true })),
     restore: (id) => {
-      if (!boardFull) void changeJob(id, { status: 'target_spotted' }, (c) => `${c} is back on the board.`);
+      const job = jobs.find((t) => t.id === id);
+      if (job && !(lacksPost(job) ? waitingFull : boardFull)) void changeJob(id, { status: 'target_spotted' }, (c) => `${c} is back on the board.`);
     },
     remove: (id) => void removeJob(id),
   };
@@ -209,7 +218,6 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
       payload: { company: job.company, role: job.role },
     });
     openRequests.current = [req.id, ...openRequests.current];
-    waitingScores.current = [job.dbId, ...waitingScores.current];
     setData((prev) => prev && { ...prev, pendingRequests: [req, ...prev.pendingRequests] });
   }
 
@@ -255,7 +263,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
   }
 
   async function findJobs() {
-    if (finderBusy || boardFull) return;
+    if (finderBusy || noRoom) return;
     setBusy(true);
     setError(null);
     try {
@@ -294,9 +302,10 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
     }
     if (scout?.status === 'processing') return 'Finder is looking for jobs…';
     if (note) return note;
-    if (boardFull) return 'The board is full. Approve or skip a job.';
-    if (newJobs.length === 0) return 'The board is empty.';
-    return `${newJobs.length} new ${newJobs.length === 1 ? 'job' : 'jobs'} to check.`;
+    const waitingText = waitingJobs.length > 0 ? ` ${waitingJobs.length} ${waitingJobs.length === 1 ? 'needs its' : 'need their'} post.` : '';
+    if (boardFull) return `The board is full. Approve or skip a job.${waitingText}`;
+    if (newJobs.length === 0) return `No new jobs to check.${waitingText}`;
+    return `${newJobs.length} new ${newJobs.length === 1 ? 'job' : 'jobs'} to check.${waitingText}`;
   }
 
   const counts: Partial<Record<PlaceId, number>> = { jobs: newJobs.length, inbox: inbox.length };
@@ -335,7 +344,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
           <div className="status">
             <span role="status">{statusText()}</span>
             {data ? (
-              <button type="button" className="btn" disabled={busy || finderBusy || boardFull} onClick={() => void findJobs()}>
+              <button type="button" className="btn" disabled={busy || finderBusy || noRoom} onClick={() => void findJobs()}>
                 Find jobs
               </button>
             ) : (
@@ -348,7 +357,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
       {place && data && (
         <Panel key={place} title={PLACES.find(([id]) => id === place)![1]} onClose={() => setPlace(null)}>
           {alert}
-          {place === 'jobs' && <JobsScreen jobs={jobs} busy={busy} boardFull={boardFull} actions={actions} waiting={beingScored} onAdd={addJob} onPost={(id, post) => void savePost(id, post)} />}
+          {place === 'jobs' && <JobsScreen jobs={jobs} busy={busy} boardFull={boardFull} waitingFull={waitingFull} actions={actions} waiting={beingScored} onAdd={addJob} onPost={(id, post) => void savePost(id, post)} />}
           {place === 'inbox' && <InboxScreen jobs={inbox} busy={busy} actions={actions} />}
           {place === 'week' && (
             <WeekScreen progress={data.progress} jobs={jobs} inboxCount={inbox.length} busy={busy} onGoal={(g) => void changeGoal(g)} />

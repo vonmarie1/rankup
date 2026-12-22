@@ -25,7 +25,7 @@ Web app (React)  --writes a request row-->  Supabase (PostgreSQL)
                          Web app shows the job, score, reasons, gaps and red flags
 ```
 
-- **No direct calls between the app and n8n.** A button in the app (for example "Find jobs") writes a row to an `agent_requests` table. The n8n Poller claims pending rows with `FOR UPDATE SKIP LOCKED`, so two runs never take the same request, and marks each one done or failed. Requests stuck in processing for 15 minutes are failed automatically.
+- **No direct calls between the app and n8n.** A button in the app (for example "Find jobs") writes a row to an `agent_requests` table. The n8n Poller claims pending rows with `FOR UPDATE SKIP LOCKED`, so two runs never take the same request, and marks each one done or failed. Requests that stay in processing too long (15 minutes for scoring, 45 for a search) are failed automatically.
 - **Nothing on the n8n machine is exposed to the internet.** n8n only polls the database.
 - **Job sites' rules are respected.** Nothing scrapes LinkedIn, JobStreet or OnlineJobs.ph. Scout reads the job alert emails those sites already send to my Gmail, plus two job APIs (Himalayas and Jobicy). Alert emails don't include the full post, so I paste it into the app before Sentinel scores it.
 - **Every agent action is logged** in a `match_log` table: time, agent, model, cost, result and reason.
@@ -42,6 +42,8 @@ Sentinel scores each job on five parts, each from 0 to 10, with a quote from the
 | Pay | Whether the pay meets the candidate's floor |
 | Track | Whether the main work is AI automation. If it isn't, the total score is capped at 45 |
 
+If the main Gemini model fails or gives an incomplete answer, a lighter backup model scores the job. The app shows which model was used and why.
+
 It also returns **reasons**, **gaps**, **red flags** and **hidden application instructions**, such as "start your message with..." lines that employers use to filter applicants.
 
 **What I learned while building it:**
@@ -50,7 +52,7 @@ It also returns **reasons**, **gaps**, **red flags** and **hidden application in
 
 ## The office
 
-- **Jobs:** a board with up to 10 new jobs. Approve or skip each one, then track it from applied to offer.
+- **Jobs:** a board with up to 10 new jobs, plus a separate list of up to 20 that still need their post pasted. Approve or skip each one, then track it from applied to offer.
 - **Inbox:** jobs on hold and applications that have been quiet for 14 to 30 days.
 - **Week:** a goal of 5-10 quality applications a week.
 - **History:** what each agent did, and why.

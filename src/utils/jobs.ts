@@ -1,6 +1,8 @@
 import type { AgentId, TargetItem, TargetStatus } from '../types/rankup';
 
 export const MAX_NEW_JOBS = 10;
+// Jobs from alert emails wait here until you paste their post. They don't use a board slot.
+export const MAX_WAITING_JOBS = 20;
 export const FOLLOW_UP_MIN_DAYS = 14;
 export const FOLLOW_UP_MAX_DAYS = 30;
 // The database only accepts a weekly goal from 5 to 10.
@@ -27,6 +29,11 @@ export function isNew(job: TargetItem): boolean {
   return job.status === 'target_spotted';
 }
 
+/** No post and no score yet, so Scorer has nothing to read. */
+export function lacksPost(job: TargetItem): boolean {
+  return job.matchRating === null && !job.jobDescription?.trim();
+}
+
 export function isFinished(job: TargetItem): boolean {
   return ['dodged', 'round_lost', 'match_won'].includes(job.status) || isExpiredNoReply(job);
 }
@@ -50,6 +57,15 @@ export function statusLabel(job: TargetItem): string {
     match_won: 'Offer',
   };
   return labels[job.status];
+}
+
+/** Turn an n8n error into something you can act on. */
+export function scorerProblem(message: string | null): string {
+  const text = message ?? '';
+  if (/too many requests|\b429\b|quota/i.test(text)) return "Gemini's free limit was reached. Try again later.";
+  if (/unavailable|overloaded|\b50[0-9]\b/i.test(text)) return 'Gemini is busy. Try again later.';
+  if (/timed? ?out|timeout|aborted/i.test(text)) return 'It took too long. Try again.';
+  return text ? plain(text) : 'No reason was saved.';
 }
 
 /** n8n still saves the helpers' old names, so swap them before showing text. */

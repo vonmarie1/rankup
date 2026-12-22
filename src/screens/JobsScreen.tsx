@@ -5,6 +5,7 @@ import {
   isExpiredNoReply,
   isFinished,
   isNew,
+  lacksPost,
   isSafeHttpUrl,
   plain,
   postedLabel,
@@ -13,7 +14,7 @@ import {
 import { pasteWithLines } from '../utils/paste';
 import { hiddenInstructions, jobParts, repairLines } from '../utils/post';
 
-type Tab = 'new' | 'active' | 'finished';
+type Tab = 'new' | 'waiting' | 'active' | 'finished';
 
 const PARTS: Array<[SentinelPartKey, string]> = [
   ['skills', 'Skills'],
@@ -105,12 +106,12 @@ function PastePost({ job, busy, onPost }: { job: TargetItem; busy: boolean; onPo
   );
 }
 
-function JobCard({ job, busy, boardFull, actions, waiting, onPost }: {
+function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
   job: TargetItem;
   waiting: boolean;
   onPost: (id: string, post: string) => void;
   busy: boolean;
-  boardFull: boolean;
+  noRoom: boolean;
   actions: JobActions;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -213,6 +214,7 @@ function JobCard({ job, busy, boardFull, actions, waiting, onPost }: {
           {detail && <PlainList title="Good fit" items={detail.reasons} />}
           {detail && <PlainList title="Missing" items={detail.gaps} />}
           {detail?.model && <p className="fine">Scored by {detail.model}</p>}
+          {detail?.backup_reason && <p className="fine">This is the backup model, which is less accurate. The main one failed: {detail.backup_reason}</p>}
           {confirmDelete ? (
             <div className="actions">
               <span>Delete this job for good?</span>
@@ -252,7 +254,7 @@ function JobCard({ job, busy, boardFull, actions, waiting, onPost }: {
         {job.status === 'clutch_round' && (
           <>{button('Got an offer', actions.offer, true)}{button('Rejected', actions.rejected)}</>
         )}
-        {job.status === 'dodged' && button(boardFull ? 'Board is full' : 'Put back', actions.restore, false, boardFull)}
+        {job.status === 'dodged' && button(noRoom ? 'No room to put back' : 'Put back', actions.restore, false, noRoom)}
         {url && <a className="btn btn-alt" href={url} target="_blank" rel="noopener noreferrer">Open post</a>}
       </div>
     </article>
@@ -303,10 +305,11 @@ function AddJob({ busy, onAdd, onDone }: {
   );
 }
 
-export function JobsScreen({ jobs, busy, boardFull, actions, waiting, onAdd, onPost }: {
+export function JobsScreen({ jobs, busy, boardFull, waitingFull, actions, waiting, onAdd, onPost }: {
   jobs: TargetItem[];
   busy: boolean;
   boardFull: boolean;
+  waitingFull: boolean;
   actions: JobActions;
   waiting: string[];
   onAdd: (input: NewJobInput) => Promise<boolean>;
@@ -314,20 +317,22 @@ export function JobsScreen({ jobs, busy, boardFull, actions, waiting, onAdd, onP
 }) {
   const [tab, setTab] = useState<Tab>('new');
   const [adding, setAdding] = useState(false);
+  const [sent, setSent] = useState('');
   const lists: Record<Tab, TargetItem[]> = {
-    // Scored jobs first, best on top. Jobs that still need their post come after.
-    new: jobs.filter(isNew).sort((a, b) => (b.matchRating ?? -1) - (a.matchRating ?? -1)),
+    // Best score on top. Jobs Scorer hasn't read yet come after.
+    new: jobs.filter((job) => isNew(job) && !lacksPost(job)).sort((a, b) => (b.matchRating ?? -1) - (a.matchRating ?? -1)),
+    waiting: jobs.filter((job) => isNew(job) && lacksPost(job)),
     active: jobs.filter((job) => !isNew(job) && !isFinished(job)),
     finished: jobs.filter(isFinished),
   };
-  const tabs: Array<[Tab, string]> = [['new', 'New'], ['active', 'In progress'], ['finished', 'Finished']];
+  const tabs: Array<[Tab, string]> = [['new', 'New'], ['waiting', 'Needs the post'], ['active', 'In progress'], ['finished', 'Finished']];
 
   return (
     <>
       <div className="jobs-top">
         <div className="tabs">
           {tabs.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setSent(''); }}>
               {label} {lists[id].length}
             </button>
           ))}
@@ -340,10 +345,25 @@ export function JobsScreen({ jobs, busy, boardFull, actions, waiting, onAdd, onP
       {tab === 'new' && boardFull && (
         <p className="soft full-note">The board is full. Approve or skip a job to make room.</p>
       )}
+      {tab === 'waiting' && lists.waiting.length > 0 && (
+        <p className="soft full-note">
+          These came from alert emails, which leave out the full post. Paste a post to get its score.
+          Jobs you leave for 14 days are skipped.
+        </p>
+      )}
+      {tab === 'waiting' && sent && <p className="soft full-note" role="status">{sent} moved to New. Scorer will read it in about 2 minutes.</p>}
       {lists[tab].map((job) => (
-        <JobCard key={job.id} job={job} busy={busy} boardFull={boardFull} actions={actions} waiting={waiting.includes(job.id)} onPost={onPost} />
+        <JobCard
+          key={job.id}
+          job={job}
+          busy={busy}
+          noRoom={lacksPost(job) ? waitingFull : boardFull}
+          actions={actions}
+          waiting={waiting.includes(job.id)}
+          onPost={(id, post) => { if (tab === 'waiting') setSent(job.company); onPost(id, post); }}
+        />
       ))}
-      {lists[tab].length === 0 && <p className="empty">Nothing here yet.</p>}
+      {lists[tab].length === 0 && <p className="empty">{tab === 'new' && lists.waiting.length > 0 ? 'Nothing to check yet. Some jobs need their post first.' : 'Nothing here yet.'}</p>}
     </>
   );
 }
