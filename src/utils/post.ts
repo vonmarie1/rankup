@@ -11,10 +11,10 @@ type Section = 'qualifications' | 'nice' | 'profile' | 'requirements' | 'apply' 
 // First match wins. "profile" is only used when a post has no clearer qualifications.
 const HEADINGS: Array<[RegExp, Section]> = [
   [/^(application instructions|how to apply|to apply|application process|next steps?)\b/i, 'apply'],
-  [/^(nice[- ]to[- ]haves?|bonus|preferred (skills|qualifications)|pluses)\b/i, 'nice'],
-  [/^((ideal|the ideal)\b|the (creator|candidate|applicant|person)\b)/i, 'profile'],
-  [/^((minimum |basic |key |required )?(qualifications?|skills|experience)\b|what (we are|we're|we’re) looking for|what you('ll|’ll)? (bring|need|have)|who you are|about you\b|you (have|are)\b|this (position|role|job) (suits|is for) you)/i, 'qualifications'],
-  [/^((job |key |role )?requirements?\b|must[- ]haves?|application software|(required )?tools\b|job posting details|work schedule|role summary & requirements|internal training requirement)/i, 'requirements'],
+  [/^(nice[- ]to[- ]haves?\b.*|bonus( points)?|high priority|preferred|preferred (skills|qualifications|experience|background)|pluses)$/i, 'nice'],
+  [/^((ideal|the ideal)\b|the (creator|candidate|applicant|person)$)/i, 'profile'],
+  [/^(([\w&/-]+ ){0,3}(qualifications?|skills|experience)( (required|needed|preferred))?|what (we are|we're|we’re) looking for.*|what you('ll|’ll)? (bring|need|have).*|who you are|about you|you (have|are)|this (position|role|job) (suits|is for) you.*)$/i, 'qualifications'],
+  [/^(([\w&/-]+ ){0,3}requirements?|must[- ]haves?|application software.*|(required )?tools|job posting details|work schedule|internal training requirement)$/i, 'requirements'],
 ];
 
 const APPLY_LINE =
@@ -28,7 +28,8 @@ const LOGGED_IN = /just logged in/i;
 const SKIP_FIELD = /^(number of|gender|reporting to|required service|client industry|region|title|category|location)/i;
 const EMPTY_VALUE = /^(any|none|n\/a|tbd|to be determined)$/i;
 
-function readHeading(line: string): { section: Section; rest: string } | null {
+/** `standsAlone` means the line looks set apart: it follows a gap, or the post marks its lists with dashes. */
+function readHeading(line: string, standsAlone: boolean): { section: Section; rest: string } | null {
   if (/^[-•*]\s/.test(line)) return null;
   const inline = /^([^:]{3,60}):\s+(\S.*)$/.exec(line);
   const title = (inline ? inline[1] : line).replace(/:$/, '').trim();
@@ -37,10 +38,11 @@ function readHeading(line: string): { section: Section; rest: string } | null {
   if (inline) return known?.[1] === 'apply' ? { section: 'apply', rest: inline[2] } : null;
   if (known && !/[.!?]$/.test(title)) return { section: known[1], rest: '' };
   const letters = title.replace(/[^a-z]/gi, '');
+  if (line.endsWith(':')) return { section: 'other', rest: '' };
   const looksLikeTitle =
-    line.endsWith(':') ||
+    standsAlone && (
     (letters.length > 3 && letters === letters.toUpperCase()) ||
-    (/^[A-Z]/.test(title) && !/[.!?,;]$/.test(title) && title.split(/\s+/).length <= 7);
+    (/^[A-Z]/.test(title) && !/[.!?,;]$/.test(title) && title.split(/\s+/).length <= 7));
   return looksLikeTitle ? { section: 'other', rest: '' } : null;
 }
 
@@ -63,7 +65,8 @@ function tidyField(line: string): string | null {
   if (!field) return line;
   const [, name, value] = field;
   if (SKIP_FIELD.test(name) || EMPTY_VALUE.test(value.trim())) return null;
-  return `${name.charAt(0)}${name.slice(1).toLowerCase()}: ${value}`;
+  // Short names like RAM stay in capitals.
+  return name.length <= 4 ? line : `${name.charAt(0)}${name.slice(1).toLowerCase()}: ${value}`;
 }
 
 export function splitPost(post: string | null | undefined): PostParts {
@@ -75,19 +78,36 @@ export function splitPost(post: string | null | undefined): PostParts {
     .replace(/\r/g, '')
     .replace(/^[-•*]\s*\n+/gm, '- ')
     .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+    .map((line) => line.trim());
+  const hasBullets = lines.filter((line) => /^[-•*]\s/.test(line)).length >= 3;
 
   let section: Section = 'other';
   const applyLines: string[] = [];
+  // Text copied from LinkedIn loses its bullets, so plain lines count when a section has no bullets.
+  let block: { bullets: string[]; plain: string[] } = { bullets: [], plain: [] };
+  const closeBlock = () => {
+    found[section].push(...(block.bullets.length > 0 ? block.bullets : block.plain));
+    block = { bullets: [], plain: [] };
+  };
+  let afterGap = true;
   for (const line of lines) {
+    if (!line) {
+      afterGap = true;
+      continue;
+    }
+    const standsAlone = afterGap || hasBullets;
+    afterGap = false;
     if (/^[*_=-]{4,}$/.test(line)) {
+      closeBlock();
       section = 'other';
       continue;
     }
-    const heading = readHeading(line);
+    // A long line ending in a colon introduces the list below it. It isn't a new heading.
+    if (line.endsWith(':') && line.split(/\s+/).length > 5 && !HEADINGS.some(([pattern]) => pattern.test(line.slice(0, -1)))) continue;
+    const heading = readHeading(line, standsAlone);
     let text = line;
     if (heading) {
+      closeBlock();
       section = heading.section;
       if (!heading.rest) continue;
       text = heading.rest;
@@ -99,12 +119,10 @@ export function splitPost(post: string | null | undefined): PostParts {
       continue;
     }
     applyLines.push(...sentences(text).filter((s) => APPLY_LINE.test(s)));
-    const isField = section === 'requirements' && /^[A-Z][^:]{2,45}:\s*\S/.test(text);
-    if (isBullet || isField) {
-      const tidy = section === 'requirements' ? tidyField(text) : text;
-      if (tidy) found[section].push(tidy);
-    }
+    const tidy = section === 'requirements' ? tidyField(text) : text;
+    if (tidy) (isBullet ? block.bullets : block.plain).push(tidy);
   }
+  closeBlock();
 
   const main = found.qualifications.length > 0 ? found.qualifications : found.profile;
   return {
