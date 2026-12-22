@@ -27,6 +27,7 @@ export function InboxScreen({ jobs, busy, actions }: {
               <button type="button" className="btn btn-alt" disabled={busy} onClick={() => actions.rejected(job.id)}>Rejected</button>
             </>
           )}
+          <button type="button" className="btn btn-alt" disabled={busy} onClick={() => actions.skip(job.id)}>Skip</button>
         </div>
       </article>
     );
