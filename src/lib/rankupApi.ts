@@ -161,6 +161,9 @@ function parseSentinelDetail(raw: unknown): SentinelDetail | null {
     }
   }
 
+  const rawPost =
+    obj.post && typeof obj.post === 'object' && !Array.isArray(obj.post) ? (obj.post as Record<string, unknown>) : null;
+
   const band = typeof obj.band === 'string' ? obj.band.trim() : '';
 
   return {
@@ -171,6 +174,12 @@ function parseSentinelDetail(raw: unknown): SentinelDetail | null {
     gaps: toStringArray(obj.gaps),
     hidden_instructions: toStringArray(obj.hidden_instructions),
     red_flags: toStringArray(obj.red_flags),
+    post: rawPost && {
+      qualifications: toStringArray(rawPost.qualifications),
+      nice_to_have: toStringArray(rawPost.nice_to_have),
+      requirements: toStringArray(rawPost.requirements),
+      how_to_apply: toStringArray(rawPost.how_to_apply),
+    },
     parts,
     model: typeof obj.model === 'string' ? obj.model.trim() : '',
     scored_at: typeof obj.scored_at === 'string' ? obj.scored_at.trim() : '',

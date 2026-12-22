@@ -10,7 +10,8 @@ import {
   postedLabel,
   statusLabel,
 } from '../utils/jobs';
-import { hiddenInstructions, splitPost } from '../utils/post';
+import { pasteWithLines } from '../utils/paste';
+import { hiddenInstructions, jobParts, repairLines } from '../utils/post';
 
 type Tab = 'new' | 'active' | 'finished';
 
@@ -97,7 +98,7 @@ function PastePost({ job, busy, onPost }: { job: TargetItem; busy: boolean; onPo
     >
       <label>
         To score this job, open the post, copy all of it and paste it here
-        <textarea rows={3} value={post} onChange={(e) => setPost(e.target.value)} />
+        <textarea rows={3} value={post} onPaste={pasteWithLines} onChange={(e) => setPost(e.target.value)} />
       </label>
       <button type="submit" className="btn" disabled={busy || post.trim().length < 80}>Score it</button>
     </form>
@@ -116,7 +117,7 @@ function JobCard({ job, busy, boardFull, actions, waiting, onPost }: {
   const detail = job.sentinelDetail;
   const summary = detail ? detail.summary : plain(job.sentinelSummary);
   const url = isSafeHttpUrl(job.jobUrl) ? job.jobUrl : null;
-  const post = useMemo(() => splitPost(job.jobDescription), [job.jobDescription]);
+  const post = useMemo(() => jobParts(detail, job.jobDescription), [detail, job.jobDescription]);
   const hidden = useMemo(() => hiddenInstructions(detail, job.jobDescription), [detail, job.jobDescription]);
   const jobSite = JOB_SITES[job.source.trim().toLowerCase()];
   const applied = !isExpiredNoReply(job) && ['match_played', 'ping_sent', 'gone_dark'].includes(job.status);
@@ -172,8 +173,18 @@ function JobCard({ job, busy, boardFull, actions, waiting, onPost }: {
             )}
             <details className="post">
               <summary>Full job post</summary>
-              <div className="post-text">{job.jobDescription}</div>
+              <div className="post-text">{repairLines(job.jobDescription)}</div>
             </details>
+            {/* Scoring resets the last activity date, so this is only for jobs you haven't applied to yet. */}
+            {job.matchRating !== null && (isNew(job) || job.status === 'locked_in') && (
+              waiting ? (
+                <p className="soft">Scorer is reading this again. It takes about 2 minutes.</p>
+              ) : (
+                <button type="button" className="link" disabled={busy} onClick={() => onPost(job.id, job.jobDescription ?? '')}>
+                  Ask Scorer to read it again
+                </button>
+              )
+            )}
           </div>
         </details>
       )}
@@ -283,7 +294,7 @@ function AddJob({ busy, onAdd, onDone }: {
       </label>
       <label>Link<input name="url" type="url" placeholder="https://" /></label>
       <label>Your score (optional)<input name="score" type="number" min={0} max={100} placeholder="Leave empty to ask Scorer" /></label>
-      <label className="wide">Full job post<textarea name="post" rows={4} placeholder="Paste it here so Scorer can read it" /></label>
+      <label className="wide">Full job post<textarea name="post" rows={4} onPaste={pasteWithLines} placeholder="Paste it here so Scorer can read it" /></label>
       <div className="actions">
         <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save job'}</button>
         <button type="button" className="btn btn-alt" onClick={onDone}>Cancel</button>

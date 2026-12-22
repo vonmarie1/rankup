@@ -69,11 +69,31 @@ function tidyField(line: string): string | null {
   return name.length <= 4 ? line : `${name.charAt(0)}${name.slice(1).toLowerCase()}: ${value}`;
 }
 
+const STUCK_HEADING =
+  /(^|\n|[.!?)]|[a-z]{3})(must[- ]haves?|high priority|nice[- ]to[- ]haves?|preferred(?: qualifications| skills)?|key responsibilities|responsibilities|required experience|relevant technical experience|technical requirements|(?:minimum |basic )?qualifications|(?:job )?requirements|required skills|skills|what you(?:'ll|’ll)? (?:bring|need|do)|what we(?:'re|’re| are) looking for|who you are|about you|benefits|perks|what we offer|how to apply|about the (?:role|company|job))(:?)(?=[A-Z][a-z])/gi;
+const NAMES = /PowerPoint|QuickBooks|ActiveCampaign|OnlineJobs|BigCommerce|SalesForce|CloudFlare|ElasticSearch/;
+
+/** Puts line breaks back in a post that was pasted without them ("Must HaveProven, hands-on use"). */
+export function repairLines(post: string): string {
+  const stuck = post.match(/[a-z)][.!?](?=[A-Z][a-z])/g)?.length ?? 0;
+  if (stuck < 3) return post;
+  return post
+    .replace(STUCK_HEADING, (match: string, before: string, title: string, colon: string) =>
+      // The search ignores capitals, so make sure this really starts like a heading.
+      /^[A-Z]/.test(title) ? `${before}\n\n${title}${colon}\n` : match,
+    )
+    .replace(/([A-Za-z)%][.!?])(?=[A-Z](?:[a-z]|\s))/g, '$1\n')
+    .replace(/([a-z]:)(?=[A-Z][a-z])/g, '$1\n')
+    .replace(/([a-z]{4,}|\))(?=[A-Z][a-z]{2,}|[A-Z]{2,}[:/ ])/g, (end: string, _run: string, at: number, all: string) =>
+      NAMES.test(all.slice(Math.max(0, at - 8), at + end.length + 10)) ? end : `${end}\n`,
+    );
+}
+
 export function splitPost(post: string | null | undefined): PostParts {
   const found: Record<Section, string[]> = {
     qualifications: [], nice: [], profile: [], requirements: [], apply: [], other: [],
   };
-  const lines = (post ?? '')
+  const lines = repairLines(post ?? '')
     .replace(/(Details)?Originally posted on Himalayas\s*$/i, '')
     .replace(/\r/g, '')
     .replace(/^[-•*]\s*\n+/gm, '- ')
@@ -129,6 +149,21 @@ export function splitPost(post: string | null | undefined): PostParts {
     qualifications: unique([...main, ...found.nice.map((item) => `${item} (nice to have)`)]),
     requirements: unique(found.requirements),
     howToApply: unique([...found.apply, ...applyLines]).filter((s) => !LOGGED_IN.test(s) && !/let the magic/i.test(s)),
+  };
+}
+
+/** Scorer reads any layout, so its lists come first. The app's own reader fills in when Scorer has none. */
+export function jobParts(detail: SentinelDetail | null, post: string | null | undefined): PostParts {
+  const own = splitPost(post);
+  const lists = detail?.post;
+  if (!lists) return own;
+  const qualifications = unique([...lists.qualifications, ...lists.nice_to_have.map((item) => `${item} (nice to have)`)]);
+  const requirements = unique(lists.requirements);
+  const found = qualifications.length + requirements.length > 0;
+  return {
+    qualifications: found ? qualifications : own.qualifications,
+    requirements: found ? requirements : own.requirements,
+    howToApply: lists.how_to_apply.length > 0 ? unique(lists.how_to_apply) : own.howToApply,
   };
 }
 

@@ -28,6 +28,14 @@ export interface SentinelPart {
   quote: string;
 }
 
+/** What the post asks for, copied out of it by Scorer. Jobs scored before v7 don't have this. */
+export interface PostLists {
+  qualifications: string[];
+  nice_to_have: string[];
+  requirements: string[];
+  how_to_apply: string[];
+}
+
 export interface SentinelDetail {
   version: number;
   band: string;
@@ -36,6 +44,7 @@ export interface SentinelDetail {
   gaps: string[];
   hidden_instructions: string[];
   red_flags: string[];
+  post?: PostLists | null;
   parts: Partial<Record<SentinelPartKey, SentinelPart>>;
   model: string;
   scored_at: string;
