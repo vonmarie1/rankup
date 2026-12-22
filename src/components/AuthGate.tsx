@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { IconLock, IconRankupMark } from './Icons';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface AuthGateProps {
@@ -64,94 +63,64 @@ export function AuthGate({ children }: AuthGateProps) {
 
   if (!isSupabaseConfigured || !supabase) {
     return (
-      <div className="auth-shell">
-        <div className="auth-panel">
-          <div className="auth-brand">
-            <span className="brand-icon-wrap">
-              <IconRankupMark size={15} />
-            </span>
-            <span className="auth-title">Rankup</span>
-          </div>
-          <p className="auth-copy">
-            Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local, then restart Vite.
-          </p>
-        </div>
-      </div>
+      <SignInCard>
+        <p>
+          Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env.local, then restart the app.
+        </p>
+      </SignInCard>
     );
   }
 
   if (loading) {
     return (
-      <div className="auth-shell">
-        <div className="auth-panel">
-          <p className="auth-copy" style={{ marginBottom: 0 }}>
-            Checking your session...
-          </p>
-        </div>
-      </div>
+      <SignInCard>
+        <p>Checking if you're signed in…</p>
+      </SignInCard>
     );
   }
 
   if (!session) {
     return (
-      <div className="auth-shell">
-        <form className="auth-panel" onSubmit={handleSignIn}>
-          <div className="auth-brand">
-            <span className="brand-icon-wrap">
-              <IconRankupMark size={15} />
-            </span>
-            <span className="auth-title">Rankup</span>
-            <span className="auth-lock">
-              <IconLock size={14} />
-            </span>
-          </div>
-
-          <p className="auth-copy">Private Squad Campus. Sign in with your account to enter.</p>
-
-          <label className="auth-field">
-            <span className="auth-label">Email</span>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@domain.com"
-              className="auth-input"
-            />
-          </label>
-
-          <label className="auth-field">
-            <span className="auth-label">Password</span>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
-              className="auth-input"
-            />
-          </label>
-
-          {errorMsg && (
-            <div className="auth-error" role="alert">
-              {errorMsg}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            className="btn btn--primary"
-            style={{ width: '100%', padding: '11px 16px', marginTop: 4 }}
-            disabled={submitting}
-          >
-            {submitting ? 'Signing in...' : 'Enter Campus'}
-          </button>
-        </form>
-      </div>
+      <SignInCard onSubmit={(e) => void handleSignIn(e)}>
+        <p>Sign in to open your office.</p>
+        <label>
+          Email
+          <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {errorMsg && <div className="error" role="alert">{errorMsg}</div>}
+        <button type="submit" className="btn" disabled={submitting}>
+          {submitting ? 'Signing in…' : 'Sign in'}
+        </button>
+      </SignInCard>
     );
   }
 
   return <>{children(session, handleSignOut)}</>;
+}
+
+function SignInCard({
+  children,
+  onSubmit,
+}: {
+  children: ReactNode;
+  onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <div className="auth">
+      <form className="auth-card" onSubmit={onSubmit}>
+        <div className="sign">Rankup</div>
+        <div className="panel-box">{children}</div>
+      </form>
+    </div>
+  );
 }

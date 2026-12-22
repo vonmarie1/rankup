@@ -1,16 +1,4 @@
-export type ScreenId = 'targets' | 'squad' | 'rank' | 'comms' | 'log';
-
-export type LockedStationId =
-  | 'support'
-  | 'checker'
-  | 'anchor'
-  | 'entry'
-  | 'intel'
-  | 'squad_leader';
-
-export type StationId = ScreenId | LockedStationId;
-
-export type RarityTier = 'Common' | 'Rare' | 'Epic' | 'Legendary';
+export type PlaceId = 'jobs' | 'inbox' | 'week' | 'history' | 'team';
 
 export type TargetStatus =
   | 'target_spotted'
@@ -32,15 +20,6 @@ export type AgentId =
   | 'entry'
   | 'intel'
   | 'squad_leader';
-
-export interface SquadAgent {
-  id: AgentId;
-  name: string;
-  shortCode: string;
-  role: string;
-  liveInV1: boolean;
-  model: string;
-}
 
 export type SentinelPartKey = 'skills' | 'seniority' | 'schedule' | 'pay' | 'track';
 
@@ -92,39 +71,8 @@ export interface AgentRequestItem {
   status: 'pending' | 'processing' | 'done' | 'failed';
   errorMessage: string | null;
   createdAt: string;
+  createdMs: number;
   processedAt: string | null;
-}
-
-export type SeasonZeroStatus =
-  | 'match_played'
-  | 'gone_dark'
-  | 'round_lost'
-  | 'clutch_round'
-  | 'dodged';
-
-export interface SeasonZeroRow {
-  company: string;
-  role: string;
-  source: string;
-  jobUrl: string | null;
-  oldStatus: string;
-  status: SeasonZeroStatus;
-  applied: number;
-  reachedInterview: number;
-  pingsSent: number;
-  lastActivityAt: string;
-  dedupeKey: string;
-}
-
-export interface SeasonZeroPreview {
-  fileName: string;
-  rows: SeasonZeroRow[];
-  rowCount: number;
-  applied: number;
-  interviews: number;
-  pings: number;
-  rejections: number;
-  seasonZeroXp: number;
 }
 
 export interface MatchLogEntry {
@@ -138,12 +86,6 @@ export interface MatchLogEntry {
   result: string;
   reason: string;
   targetCode?: string;
-}
-
-export interface RankTier {
-  tier: number;
-  name: string;
-  minXp: number;
 }
 
 export interface SeasonZeroImport {
@@ -168,44 +110,27 @@ export interface PlayerProgress {
   seasonComplete: boolean;
 }
 
-export interface CommsItem {
-  id: string;
-  kind: 'decision' | 'gone_dark' | 'anchor_halt';
-  urgent: boolean;
-  label: string;
-  targetId: string;
-  targetCode: string;
-  title: string;
-  detail: string;
+export interface NewJobInput {
+  company: string;
+  role: string;
+  location: string;
+  source: string;
+  jobUrl: string;
+  matchRating: number | null;
 }
 
-export type StageActionKind =
-  | 'idle'
-  | 'visit'
-  | 'scout_run'
-  | 'lock_in'
-  | 'dodge'
-  | 'match_played'
-  | 'ping_sent'
-  | 'gone_dark'
-  | 'clutch_round'
-  | 'round_lost'
-  | 'anchor_halt'
-  | 'match_won';
-
-export interface CampusDirective {
-  seq: number;
-  kind: StageActionKind;
-  station: StationId;
-  headline: string;
-  scoutLine?: string;
-  sentinelLine?: string;
-}
-
-export interface SquadCallout {
-  id: string;
-  speaker: 'Scout' | 'Sentinel';
-  time: string;
-  line: string;
-  highlight?: boolean;
-}
+/** Everything a button on a job can do. */
+export type JobActions = Record<
+  | 'approve'
+  | 'skip'
+  | 'clearHold'
+  | 'applied'
+  | 'followedUp'
+  | 'noReply'
+  | 'interview'
+  | 'rejected'
+  | 'offer'
+  | 'restore'
+  | 'remove',
+  (id: string) => void
+>;

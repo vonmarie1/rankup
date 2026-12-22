@@ -1,8 +1,8 @@
 # Rankup
 
-A multi-agent job-search pipeline with a game-style web app on top.
+A multi-agent job-search pipeline with a small pixel-art office as its web app.
 
-AI agents built in **n8n** find job posts, score how well each one fits a candidate profile, and save the results to **Supabase (PostgreSQL)**. The **React** web app shows the jobs, the scores and the reasons behind them, and turns the job hunt into a game with XP, ranks and weekly quests.
+AI agents built in **n8n** find job posts, score how well each one fits a candidate profile, and save the results to **Supabase (PostgreSQL)**. The **React** web app shows the jobs, the scores and the reasons behind them in a small office: a job board, an inbox, a weekly whiteboard and a history cabinet.
 
 This repo holds the **web app**. The agents run as n8n workflows and talk to the app only through the database.
 
@@ -25,7 +25,7 @@ Web app (React)  --writes a request row-->  Supabase (PostgreSQL)
                          Web app shows the job, score, reasons, gaps and red flags
 ```
 
-- **No direct calls between the app and n8n.** A button in the app (for example "Find Jobs") writes a row to an `agent_requests` table. The n8n Poller claims pending rows with `FOR UPDATE SKIP LOCKED`, so two runs never take the same request, and marks each one done or failed. Requests stuck in processing for 15 minutes are failed automatically.
+- **No direct calls between the app and n8n.** A button in the app (for example "Find jobs") writes a row to an `agent_requests` table. The n8n Poller claims pending rows with `FOR UPDATE SKIP LOCKED`, so two runs never take the same request, and marks each one done or failed. Requests stuck in processing for 15 minutes are failed automatically.
 - **Nothing on the n8n machine is exposed to the internet.** n8n only polls the database.
 - **Every agent action is logged** in a `match_log` table: time, agent, model, cost, result and reason.
 
@@ -47,11 +47,13 @@ It also returns **reasons**, **gaps**, **red flags** and **hidden application in
 - Letting the model do time-zone math was unreliable, so Gemini only extracts the raw shift and n8n code converts it to Manila time and scores it.
 - I tested Sentinel against jobs I had labeled by hand. The first model matched my labels only 6 out of 13 times, mostly because its skills scores changed between runs on the same job. Switching to a stronger model raised it to 11 out of 13.
 
-## Game layer
+## The office
 
-- **XP:** applying +10, follow-up +5, interview +50, rejection +5 (rejections also earn armor shards).
-- Levels, ranks, a weekly quest of 5-10 quality applications and a streak for weeks the quest is met. XP rewards quality, not mass applying.
-- **Season 0:** my earlier job tracker imported once, with its XP counted.
+- **Jobs:** a board with up to 10 new jobs. Approve or skip each one, then track it from applied to offer.
+- **Inbox:** jobs on hold and applications that have been quiet for 14 to 30 days.
+- **Week:** a goal of 5-10 quality applications a week.
+- **History:** what each agent did, and why.
+- In the app, Scout is called **Finder** and Sentinel is called **Scorer**.
 
 ## Tech stack
 
@@ -79,5 +81,5 @@ The database schema is in `supabase/schema.sql`.
 
 ## Status
 
-- **Live:** Scout (Finder), Sentinel (Scorer), the Request Poller, and the web app's job board, score panel, progress and activity log.
-- **Planned:** CV tailoring, a reviewer that checks tailored CVs against the master resume, application tracking from email replies, and a manager agent that runs the whole squad.
+- **Live:** Scout (Finder), Sentinel (Scorer), the Request Poller, and the web app's job board, score details, inbox, weekly goal and history.
+- **Planned:** CV tailoring, a reviewer that checks tailored CVs against the master resume, application tracking from email replies, and a manager agent that runs the whole team.

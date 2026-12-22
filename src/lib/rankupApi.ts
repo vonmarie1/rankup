@@ -4,14 +4,12 @@ import type {
   AgentRequestItem,
   MatchLogEntry,
   PlayerProgress,
-  SeasonZeroPreview,
   SentinelDetail,
   SentinelPart,
   SentinelPartKey,
   TargetItem,
   TargetStatus,
 } from '../types/rankup';
-import { SHARDS_PER_ARMOR_BADGE } from '../utils/gameLogic';
 
 interface DbTargetRow {
   id: number;
@@ -73,8 +71,8 @@ interface DbRequestRow {
 }
 
 const AGENT_NAMES: Record<AgentId, string> = {
-  scout: 'Scout',
-  sentinel: 'Sentinel',
+  scout: 'Finder',
+  sentinel: 'Scorer',
   support: 'Support',
   checker: 'Checker',
   anchor: 'Anchor',
@@ -261,6 +259,7 @@ function mapRequest(row: DbRequestRow): AgentRequestItem {
     status: row.status,
     errorMessage: row.error_message,
     createdAt: formatShortDate(row.created_at),
+    createdMs: Date.parse(row.created_at),
     processedAt: row.processed_at ? formatShortDate(row.processed_at) : null,
   };
 }
@@ -514,82 +513,4 @@ export async function savePlayerProgress(
 
   if (error) throw new Error(error.message);
   return mapProgress(data as DbProgressRow);
-}
-
-export async function importSeasonZero(
-  userId: string,
-  preview: SeasonZeroPreview,
-): Promise<PlayerProgress> {
-  const client = requireClient();
-
-  // 1. Guard against running twice: re-check season_zero_imported right before writing
-  const checkRes = await client
-    .from('player_progress')
-    .select('*')
-    .eq('user_id', userId)
-    .single();
-
-  if (checkRes.error) {
-    throw new Error(checkRes.error.message);
-  }
-
-  const current = checkRes.data as DbProgressRow;
-  if (current.season_zero_imported) {
-    throw new Error('Season 0 has already been imported and can only run once.');
-  }
-
-  // 2. Upsert targets with onConflict 'user_id,dedupe_key' and ignoreDuplicates
-  const targetRows = preview.rows.map((row) => ({
-    user_id: userId,
-    company: row.company,
-    role: row.role,
-    source: row.source,
-    job_url: row.jobUrl,
-    status: row.status,
-    pings_sent: row.pingsSent,
-    location: 'Remote',
-    match_rating: null,
-    anchor_hold: false,
-    spotted_at: row.lastActivityAt,
-    last_activity_at: row.lastActivityAt,
-    dedupe_key: row.dedupeKey,
-  }));
-
-  const upsertRes = await client.from('targets').upsert(targetRows, {
-    onConflict: 'user_id,dedupe_key',
-    ignoreDuplicates: true,
-  });
-
-  if (upsertRes.error) {
-    throw new Error(upsertRes.error.message);
-  }
-
-  // 3. Update player_progress LAST (never touch weekly_matches_played or streak_weeks)
-  const nextArmorShards = current.armor_shards + preview.rejections;
-  const newlyEarnedBadges =
-    Math.floor(nextArmorShards / SHARDS_PER_ARMOR_BADGE) -
-    Math.floor(current.armor_shards / SHARDS_PER_ARMOR_BADGE);
-
-  const updateRes = await client
-    .from('player_progress')
-    .update({
-      season_zero_imported: true,
-      season_zero_records: preview.rowCount,
-      season_zero_xp: preview.seasonZeroXp,
-      xp: current.xp + preview.seasonZeroXp,
-      armor_shards: nextArmorShards,
-      rejection_armor_badges: current.rejection_armor_badges + newlyEarnedBadges,
-      clutch_rounds_logged: current.clutch_rounds_logged + preview.interviews,
-      pings_logged: current.pings_logged + preview.pings,
-    })
-    .eq('user_id', userId)
-    .eq('season_zero_imported', false)
-    .select('*')
-    .single();
-
-  if (updateRes.error) {
-    throw new Error(updateRes.error.message);
-  }
-
-  return mapProgress(updateRes.data as DbProgressRow);
 }
