@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type { JobActions, NewJobInput, SentinelPartKey, TargetItem } from '../types/rankup';
 import {
   GOOD_SCORE,
@@ -10,6 +10,7 @@ import {
   postedLabel,
   statusLabel,
 } from '../utils/jobs';
+import { hiddenInstructions, splitPost } from '../utils/post';
 
 type Tab = 'new' | 'active' | 'finished';
 
@@ -21,28 +22,25 @@ const PARTS: Array<[SentinelPartKey, string]> = [
   ['schedule', 'Schedule'],
 ];
 
-// Same key as before, so ticks saved in the old design still show.
-const checklistKey = (id: string) => `rankup:checklist:${id}`;
+const ticksKey = (id: string) => `rankup:ticks:${id}`;
 
-function readTicks(id: string): Record<number, boolean> {
+function readTicks(id: string): string[] {
   try {
-    const saved: unknown = JSON.parse(window.localStorage.getItem(checklistKey(id)) ?? '{}');
-    return saved && typeof saved === 'object' && !Array.isArray(saved)
-      ? (saved as Record<number, boolean>)
-      : {};
+    const saved: unknown = JSON.parse(window.localStorage.getItem(ticksKey(id)) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((step): step is string => typeof step === 'string') : [];
   } catch {
-    return {};
+    return [];
   }
 }
 
 function Checklist({ jobId, steps }: { jobId: string; steps: string[] }) {
   const [ticks, setTicks] = useState(() => readTicks(jobId));
 
-  function toggle(index: number) {
-    const next = { ...ticks, [index]: !ticks[index] };
+  function toggle(step: string) {
+    const next = ticks.includes(step) ? ticks.filter((t) => t !== step) : [...ticks, step];
     setTicks(next);
     try {
-      window.localStorage.setItem(checklistKey(jobId), JSON.stringify(next));
+      window.localStorage.setItem(ticksKey(jobId), JSON.stringify(next));
     } catch {
       // Ticks still work until the page closes.
     }
@@ -50,14 +48,23 @@ function Checklist({ jobId, steps }: { jobId: string; steps: string[] }) {
 
   return (
     <div className="must-do">
-      <strong>Do this when you apply</strong>
-      {steps.map((step, i) => (
-        <label key={i}>
-          <input type="checkbox" checked={Boolean(ticks[i])} onChange={() => toggle(i)} />
+      <strong>Hidden instructions</strong>
+      {steps.map((step) => (
+        <label key={step}>
+          <input type="checkbox" checked={ticks.includes(step)} onChange={() => toggle(step)} />
           <span>{step}</span>
         </label>
       ))}
     </div>
+  );
+}
+
+function PostSection({ title, items, empty }: { title: string; items: string[]; empty: string }) {
+  return (
+    <>
+      <h4>{title}</h4>
+      {items.length > 0 ? <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="soft">{empty}</p>}
+    </>
   );
 }
 
@@ -81,6 +88,8 @@ function JobCard({ job, busy, boardFull, actions }: {
   const detail = job.sentinelDetail;
   const summary = detail ? detail.summary : plain(job.sentinelSummary);
   const url = isSafeHttpUrl(job.jobUrl) ? job.jobUrl : null;
+  const post = useMemo(() => splitPost(job.jobDescription), [job.jobDescription]);
+  const hidden = useMemo(() => hiddenInstructions(detail, job.jobDescription), [detail, job.jobDescription]);
   const fromHimalayas = job.source.trim().toLowerCase() === 'himalayas';
   const waiting = !isExpiredNoReply(job) && ['match_played', 'ping_sent', 'gone_dark'].includes(job.status);
   const button = (text: string, run: (id: string) => void, main = false, disabled = false) => (
@@ -104,15 +113,31 @@ function JobCard({ job, busy, boardFull, actions }: {
         </div>
       </div>
 
-      {detail && detail.hidden_instructions.length > 0 && !isFinished(job) && (
-        <Checklist jobId={job.id} steps={detail.hidden_instructions} />
-      )}
+      {hidden.length > 0 && !isFinished(job) && <Checklist jobId={job.id} steps={hidden} />}
       {detail && detail.red_flags.length > 0 && (
         <p className="warning"><strong>Be careful:</strong> {detail.red_flags.join('. ')}</p>
       )}
 
+      {job.jobDescription?.trim() && (
+        <details>
+          <summary>What they want and how to apply</summary>
+          <div className="job-details">
+            <PostSection title="Qualifications" items={post.qualifications} empty="Not listed on their own. Check the full post." />
+            <PostSection title="Requirements" items={post.requirements} empty="Not listed on their own. Check the full post." />
+            <PostSection title="How to apply" items={post.howToApply} empty="No special steps found. Use Open post to apply." />
+            {hidden.length === 0 && (
+              <PostSection title="Hidden instructions" items={[]} empty="None found, but read the full post before you apply." />
+            )}
+            <details className="post">
+              <summary>Full job post</summary>
+              <div className="post-text">{job.jobDescription}</div>
+            </details>
+          </div>
+        </details>
+      )}
+
       <details>
-        <summary>{job.matchRating === null ? 'Details' : 'Why this score'}</summary>
+        <summary>{job.matchRating === null ? 'More' : 'Why this score'}</summary>
         <div className="job-details">
           {summary && <p>{summary}</p>}
           {detail && (
@@ -135,12 +160,6 @@ function JobCard({ job, busy, boardFull, actions }: {
           {detail && <PlainList title="Good fit" items={detail.reasons} />}
           {detail && <PlainList title="Missing" items={detail.gaps} />}
           {detail?.model && <p className="fine">Scored by {detail.model}</p>}
-          {job.jobDescription?.trim() && (
-            <details className="post">
-              <summary>Full job post</summary>
-              <div className="post-text">{job.jobDescription}</div>
-            </details>
-          )}
           {confirmDelete ? (
             <div className="actions">
               <span>Delete this job for good?</span>
