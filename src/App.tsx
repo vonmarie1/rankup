@@ -58,11 +58,13 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const openRequests = useRef<number[]>([]);
+  const waitingScores = useRef<number[]>([]);
 
   const load = useCallback(async () => {
     try {
       const fresh = await loadWorkspaceData(userId);
       openRequests.current = fresh.pendingRequests.map((req) => req.id);
+      waitingScores.current = fresh.pendingRequests.flatMap((req) => (req.requestType === 'score_target' && req.targetId ? [req.targetId] : []));
       setData(fresh);
       setError(null);
       return fresh;
@@ -83,6 +85,8 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
         const queue = await pollAgentRequests(userId);
         const now = queue.pendingRequests.map((req) => req.id);
         const finished = openRequests.current.some((id) => !now.includes(id));
+        const scoredIds = waitingScores.current.filter((job) => !queue.pendingRequests.some((req) => req.targetId === job));
+        waitingScores.current = waitingScores.current.filter((job) => !scoredIds.includes(job));
         openRequests.current = now;
         if (!finished) {
           setData((prev) => prev && { ...prev, ...queue });
@@ -93,7 +97,9 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
         if (queue.latestScoutRequest?.status === 'failed') {
           setError(`Finder had a problem: ${plain(queue.latestScoutRequest.errorMessage || 'no reason was saved.')}`);
         } else {
-          setNote('Your helpers finished. The board is up to date.');
+          const missed = fresh.targets.find((t) => scoredIds.includes(t.dbId) && t.matchRating === null);
+          if (missed) setError(`Scorer couldn't score ${missed.company}. Open the job and try again.`);
+          else setNote('Your helpers finished. The board is up to date.');
         }
       } catch {
         // Try again on the next check.
@@ -108,6 +114,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
   const boardFull = newJobs.length >= MAX_NEW_JOBS;
   const scout = data?.latestScoutRequest ?? null;
   const finderBusy = isOpen(scout);
+  const beingScored = (data?.pendingRequests ?? []).flatMap((req) => (req.requestType === 'score_target' && req.targetId ? [String(req.targetId)] : []));
 
   const replaceJob = (job: TargetItem) =>
     setData((prev) => prev && { ...prev, targets: prev.targets.map((t) => (t.id === job.id ? job : t)) });
@@ -195,24 +202,47 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
     }
   }
 
+  async function askForScore(job: TargetItem) {
+    const req = await queueAgentRequest({
+      requestType: 'score_target',
+      targetId: job.dbId,
+      payload: { company: job.company, role: job.role },
+    });
+    openRequests.current = [req.id, ...openRequests.current];
+    waitingScores.current = [job.dbId, ...waitingScores.current];
+    setData((prev) => prev && { ...prev, pendingRequests: [req, ...prev.pendingRequests] });
+  }
+
+  /** Save the post you pasted, then ask Scorer to read it. */
+  async function savePost(id: string, post: string) {
+    const job = jobs.find((t) => t.id === id);
+    if (!job) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await updateTargetRow(job.dbId, userId, { job_description: post });
+      replaceJob(saved);
+      await askForScore(saved);
+      setNote(`Scorer will read ${job.company} in about 2 minutes.`);
+    } catch (err) {
+      setError(`Couldn't save the post for ${job.company}: ${errorText(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function addJob(input: NewJobInput): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      const askScorer = input.matchRating === null;
+      const askScorer = input.matchRating === null && input.jobDescription !== '';
       const job = await createManualTarget({
         ...input,
-        sentinelSummary: askScorer ? 'You added this job. Waiting for Scorer.' : 'You added this job and its score.',
+        sentinelSummary: askScorer ? 'You added this job. Waiting for Scorer.' : 'You added this job.',
       });
       setData((prev) => prev && { ...prev, targets: [job, ...prev.targets] });
       if (askScorer) {
-        const req = await queueAgentRequest({
-          requestType: 'score_target',
-          targetId: job.dbId,
-          payload: { company: job.company, role: job.role },
-        });
-        openRequests.current = [req.id, ...openRequests.current];
-        setData((prev) => prev && { ...prev, pendingRequests: [req, ...prev.pendingRequests] });
+        await askForScore(job);
       }
       setNote(`${job.company} is on the board.`);
       return true;
@@ -318,14 +348,14 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
       {place && data && (
         <Panel key={place} title={PLACES.find(([id]) => id === place)![1]} onClose={() => setPlace(null)}>
           {alert}
-          {place === 'jobs' && <JobsScreen jobs={jobs} busy={busy} boardFull={boardFull} actions={actions} onAdd={addJob} />}
+          {place === 'jobs' && <JobsScreen jobs={jobs} busy={busy} boardFull={boardFull} actions={actions} waiting={beingScored} onAdd={addJob} onPost={(id, post) => void savePost(id, post)} />}
           {place === 'inbox' && <InboxScreen jobs={inbox} busy={busy} actions={actions} />}
           {place === 'week' && (
             <WeekScreen progress={data.progress} jobs={jobs} inboxCount={inbox.length} busy={busy} onGoal={(g) => void changeGoal(g)} />
           )}
           {place === 'history' && <HistoryScreen logs={data.logs} jobs={jobs} />}
           {place === 'team' && (
-            <TeamScreen finderBusy={finderBusy} waitingToScore={newJobs.filter((job) => job.matchRating === null).length} />
+            <TeamScreen finderBusy={finderBusy} waitingToScore={beingScored.length} />
           )}
         </Panel>
       )}

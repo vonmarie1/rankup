@@ -153,7 +153,11 @@ summary { padding: 8px 0; color: #1f56a3; font-weight: 600; cursor: pointer; }
 .add-job { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .add-job .actions { grid-column: 1 / -1; }
 label { font-weight: 600; }
-input:not([type='checkbox']) { display: block; width: 100%; min-height: 44px; margin-top: 2px; padding: 8px 10px; background: #fff; color: var(--ink); border: 3px solid var(--wood); border-radius: 0; font: 16px 'Nunito Sans', sans-serif; }
+textarea { resize: vertical; }
+.add-job .wide { grid-column: 1 / -1; }
+.paste-post { display: grid; justify-items: start; gap: 10px; margin-top: 10px; }
+.paste-post label { width: 100%; font-weight: 400; }
+input:not([type='checkbox']), textarea, select { display: block; width: 100%; min-height: 44px; margin-top: 2px; padding: 8px 10px; background: #fff; color: var(--ink); border: 3px solid var(--wood); border-radius: 0; font: 16px 'Nunito Sans', sans-serif; }
 
 /* Week, history and team */
 .whiteboard { margin-bottom: 12px; padding: 16px; background: #fff; border: 6px solid #9aa7ad; text-align: center; }

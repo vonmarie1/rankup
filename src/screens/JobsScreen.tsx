@@ -84,8 +84,30 @@ function PlainList({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function JobCard({ job, busy, boardFull, actions }: {
+/** LinkedIn, JobStreet and OnlineJobs.ph don't let apps copy their posts, so you paste them. */
+function PastePost({ job, busy, onPost }: { job: TargetItem; busy: boolean; onPost: (id: string, post: string) => void }) {
+  const [post, setPost] = useState('');
+  return (
+    <form
+      className="paste-post"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onPost(job.id, post.trim());
+      }}
+    >
+      <label>
+        To score this job, open the post, copy all of it and paste it here
+        <textarea rows={3} value={post} onChange={(e) => setPost(e.target.value)} />
+      </label>
+      <button type="submit" className="btn" disabled={busy || post.trim().length < 80}>Score it</button>
+    </form>
+  );
+}
+
+function JobCard({ job, busy, boardFull, actions, waiting, onPost }: {
   job: TargetItem;
+  waiting: boolean;
+  onPost: (id: string, post: string) => void;
   busy: boolean;
   boardFull: boolean;
   actions: JobActions;
@@ -97,7 +119,7 @@ function JobCard({ job, busy, boardFull, actions }: {
   const post = useMemo(() => splitPost(job.jobDescription), [job.jobDescription]);
   const hidden = useMemo(() => hiddenInstructions(detail, job.jobDescription), [detail, job.jobDescription]);
   const jobSite = JOB_SITES[job.source.trim().toLowerCase()];
-  const waiting = !isExpiredNoReply(job) && ['match_played', 'ping_sent', 'gone_dark'].includes(job.status);
+  const applied = !isExpiredNoReply(job) && ['match_played', 'ping_sent', 'gone_dark'].includes(job.status);
   const button = (text: string, run: (id: string) => void, main = false, disabled = false) => (
     <button type="button" className={main ? 'btn' : 'btn btn-alt'} disabled={busy || disabled} onClick={() => run(job.id)}>
       {text}
@@ -122,6 +144,20 @@ function JobCard({ job, busy, boardFull, actions }: {
       {hidden.length > 0 && !isFinished(job) && <Checklist jobId={job.id} steps={hidden} />}
       {detail && detail.red_flags.length > 0 && (
         <p className="warning"><strong>Be careful:</strong> {detail.red_flags.join('. ')}</p>
+      )}
+
+      {job.matchRating === null && !isFinished(job) && (
+        waiting ? (
+          <p className="soft">Scorer will read this in about 2 minutes.</p>
+        ) : job.jobDescription?.trim() ? (
+          <div className="actions">
+            <button type="button" className="btn btn-alt" disabled={busy} onClick={() => onPost(job.id, job.jobDescription ?? '')}>
+              Ask Scorer to read it
+            </button>
+          </div>
+        ) : (
+          <PastePost job={job} busy={busy} onPost={onPost} />
+        )
       )}
 
       {job.jobDescription?.trim() && (
@@ -194,7 +230,7 @@ function JobCard({ job, busy, boardFull, actions }: {
         {job.status === 'locked_in' && !job.anchorHold && (
           <>{button('Mark applied', actions.applied, true)}{button('Skip', actions.skip)}</>
         )}
-        {waiting && (
+        {applied && (
           <>
             {button('Got an interview', actions.interview, true)}
             {button('I followed up', actions.followedUp)}
@@ -226,8 +262,9 @@ function AddJob({ busy, onAdd, onDone }: {
       company: text('company'),
       role: text('role'),
       location: text('location') || 'Remote',
-      source: text('source') || 'Manual',
+      source: text('source'),
       jobUrl: text('url'),
+      jobDescription: text('post'),
       matchRating: score,
     });
     if (saved) onDone();
@@ -238,9 +275,15 @@ function AddJob({ busy, onAdd, onDone }: {
       <label>Company<input name="company" required /></label>
       <label>Job title<input name="role" required /></label>
       <label>Location<input name="location" placeholder="Remote" /></label>
-      <label>Where you found it<input name="source" placeholder="LinkedIn" /></label>
+      <label>
+        Where you found it
+        <select name="source" defaultValue="OnlineJobs.ph">
+          {['OnlineJobs.ph', 'LinkedIn', 'JobStreet', 'Upwork', 'Other'].map((site) => <option key={site}>{site}</option>)}
+        </select>
+      </label>
       <label>Link<input name="url" type="url" placeholder="https://" /></label>
       <label>Your score (optional)<input name="score" type="number" min={0} max={100} placeholder="Leave empty to ask Scorer" /></label>
+      <label className="wide">Full job post<textarea name="post" rows={4} placeholder="Paste it here so Scorer can read it" /></label>
       <div className="actions">
         <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save job'}</button>
         <button type="button" className="btn btn-alt" onClick={onDone}>Cancel</button>
@@ -249,17 +292,20 @@ function AddJob({ busy, onAdd, onDone }: {
   );
 }
 
-export function JobsScreen({ jobs, busy, boardFull, actions, onAdd }: {
+export function JobsScreen({ jobs, busy, boardFull, actions, waiting, onAdd, onPost }: {
   jobs: TargetItem[];
   busy: boolean;
   boardFull: boolean;
   actions: JobActions;
+  waiting: string[];
   onAdd: (input: NewJobInput) => Promise<boolean>;
+  onPost: (id: string, post: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('new');
   const [adding, setAdding] = useState(false);
   const lists: Record<Tab, TargetItem[]> = {
-    new: jobs.filter(isNew).sort((a, b) => (b.matchRating ?? 101) - (a.matchRating ?? 101)),
+    // Scored jobs first, best on top. Jobs that still need their post come after.
+    new: jobs.filter(isNew).sort((a, b) => (b.matchRating ?? -1) - (a.matchRating ?? -1)),
     active: jobs.filter((job) => !isNew(job) && !isFinished(job)),
     finished: jobs.filter(isFinished),
   };
@@ -284,7 +330,7 @@ export function JobsScreen({ jobs, busy, boardFull, actions, onAdd }: {
         <p className="soft full-note">The board is full. Approve or skip a job to make room.</p>
       )}
       {lists[tab].map((job) => (
-        <JobCard key={job.id} job={job} busy={busy} boardFull={boardFull} actions={actions} />
+        <JobCard key={job.id} job={job} busy={busy} boardFull={boardFull} actions={actions} waiting={waiting.includes(job.id)} onPost={onPost} />
       ))}
       {lists[tab].length === 0 && <p className="empty">Nothing here yet.</p>}
     </>

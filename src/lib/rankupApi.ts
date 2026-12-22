@@ -397,6 +397,7 @@ export async function createManualTarget(input: {
   location: string;
   source: string;
   jobUrl?: string;
+  jobDescription?: string;
   matchRating: number | null;
   sentinelSummary: string;
 }): Promise<TargetItem> {
@@ -413,6 +414,7 @@ export async function createManualTarget(input: {
       location: input.location.trim() || 'Remote',
       source: input.source.trim() || 'Manual',
       job_url: input.jobUrl?.trim() || null,
+      job_description: input.jobDescription?.trim() || null,
       match_rating:
         input.matchRating === null
           ? null
@@ -435,6 +437,7 @@ export async function updateTargetRow(
     status?: TargetStatus;
     anchor_hold?: boolean;
     pings_sent?: number;
+    job_description?: string;
     last_activity_at?: string;
     updated_at?: string;
   },

@@ -116,6 +116,7 @@ export interface NewJobInput {
   location: string;
   source: string;
   jobUrl: string;
+  jobDescription: string;
   matchRating: number | null;
 }
 
