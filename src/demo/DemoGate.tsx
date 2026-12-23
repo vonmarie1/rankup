@@ -9,7 +9,7 @@ export function AuthGate({ children }: { children: (session: Session, onSignOut:
     <div className="demo">
       <p className="demo-bar">
         <span><strong>Demo data.</strong> Made-up jobs, example scores.</span>
-        <a href="https://www.loom.com/share/271cbe8abf5b4a0b9a61325dda780716" target="_blank" rel="noopener noreferrer">Watch it score a real post</a>
+        <a href="https://www.loom.com/share/699a40975bb6444381f2708fd44fcf4f" target="_blank" rel="noopener noreferrer">Watch it score a real post</a>
       </p>
       {children(visitor, async () => window.location.reload())}
     </div>
