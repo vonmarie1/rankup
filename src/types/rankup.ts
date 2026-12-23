@@ -126,11 +126,9 @@ export interface PlayerProgress {
 export interface NewJobInput {
   company: string;
   role: string;
-  location: string;
   source: string;
   jobUrl: string;
   jobDescription: string;
-  matchRating: number | null;
 }
 
 /** Everything a button on a job can do. */

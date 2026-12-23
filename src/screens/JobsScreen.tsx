@@ -7,12 +7,17 @@ import {
   isNew,
   lacksPost,
   isSafeHttpUrl,
+  siteGroup,
+  SITE_GROUPS,
   plain,
   postedLabel,
   statusLabel,
 } from '../utils/jobs';
 import { pasteWithLines } from '../utils/paste';
 import { hiddenInstructions, jobParts, repairLines } from '../utils/post';
+
+// Shorter than this can't be a full post.
+const MIN_POST = 80;
 
 type Tab = 'new' | 'waiting' | 'active' | 'finished';
 
@@ -101,7 +106,7 @@ function PastePost({ job, busy, onPost }: { job: TargetItem; busy: boolean; onPo
         To score this job, open the post, copy all of it and paste it here
         <textarea rows={3} value={post} onPaste={pasteWithLines} onChange={(e) => setPost(e.target.value)} />
       </label>
-      <button type="submit" className="btn" disabled={busy || post.trim().length < 80}>Score it</button>
+      <button type="submit" className="btn" disabled={busy || post.trim().length < MIN_POST}>Score it</button>
     </form>
   );
 }
@@ -267,51 +272,59 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
   );
 }
 
+const ADD_SITES = ['LinkedIn', 'JobStreet', 'OnlineJobs.ph'];
+
 function AddJob({ busy, onAdd, onDone }: {
   busy: boolean;
   onAdd: (input: NewJobInput) => Promise<boolean>;
   onDone: () => void;
 }) {
+  const [site, setSite] = useState('');
+  const [post, setPost] = useState('');
+  const tooShort = post.trim().length < MIN_POST;
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (tooShort) return;
     const form = new FormData(e.currentTarget);
     const text = (name: string) => String(form.get(name) ?? '').trim();
-    const score = text('score') === '' ? null : Number(text('score'));
     const saved = await onAdd({
       company: text('company'),
       role: text('role'),
-      location: text('location') || 'Remote',
-      source: text('source'),
+      source: site === 'Others' ? text('otherSite') : site,
       jobUrl: text('url'),
-      jobDescription: text('post'),
-      matchRating: score,
+      jobDescription: post.trim(),
     });
     if (saved) onDone();
   }
 
   return (
     <form className="card add-job" onSubmit={(e) => void submit(e)}>
-      <label>Company<input name="company" required /></label>
-      <label>Job title<input name="role" required /></label>
-      <label>Location<input name="location" placeholder="Remote" /></label>
+      <label className="wide">Job title<input name="role" required pattern=".*\S.*" /></label>
+      <label className="wide">
+        Full job post
+        <textarea name="post" rows={6} required value={post} onPaste={pasteWithLines} onChange={(e) => setPost(e.target.value)} />
+        {post.trim() !== '' && tooShort && <span className="fine">Paste the whole post, so Scorer has enough to read.</span>}
+      </label>
       <label>
-        Where you found it
-        <select name="source" defaultValue="OnlineJobs.ph">
-          {['OnlineJobs.ph', 'LinkedIn', 'JobStreet', 'Upwork', 'Other'].map((site) => <option key={site}>{site}</option>)}
+        Where did you find it?
+        <select name="source" required value={site} onChange={(e) => setSite(e.target.value)}>
+          <option value="" disabled>Choose one</option>
+          {[...ADD_SITES, 'Others'].map((name) => <option key={name}>{name}</option>)}
         </select>
       </label>
-      <label>Link<input name="url" type="url" placeholder="https://" /></label>
-      <label>Your score (optional)<input name="score" type="number" min={0} max={100} placeholder="Leave empty to ask Scorer" /></label>
-      <label className="wide">Full job post<textarea name="post" rows={4} onPaste={pasteWithLines} placeholder="Paste it here so Scorer can read it" /></label>
+      {site === 'Others' && <label>Please specify<input name="otherSite" required pattern=".*\S.*" maxLength={40} placeholder="Facebook group, Upwork, a friend" /></label>}
+      <label>Company (optional)<input name="company" /></label>
+      <label>Link (optional)<input name="url" type="url" placeholder="https://" /></label>
       <div className="actions">
-        <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save job'}</button>
+        <button type="submit" className="btn" disabled={busy || tooShort}>{busy ? 'Saving…' : 'Add and score'}</button>
         <button type="button" className="btn btn-alt" onClick={onDone}>Cancel</button>
       </div>
     </form>
   );
 }
 
-export function JobsScreen({ jobs, busy, boardFull, waitingFull, actions, waiting, onAdd, onPost }: {
+export function JobsScreen({ jobs: allJobs, busy, boardFull, waitingFull, actions, waiting, onAdd, onPost }: {
   jobs: TargetItem[];
   busy: boolean;
   boardFull: boolean;
@@ -324,6 +337,8 @@ export function JobsScreen({ jobs, busy, boardFull, waitingFull, actions, waitin
   const [tab, setTab] = useState<Tab>('new');
   const [adding, setAdding] = useState(false);
   const [sent, setSent] = useState('');
+  const [site, setSite] = useState('');
+  const jobs = site ? allJobs.filter((job) => siteGroup(job) === site) : allJobs;
   const lists: Record<Tab, TargetItem[]> = {
     // Best score on top. Jobs Scorer hasn't read yet come after.
     new: jobs.filter((job) => isNew(job) && !lacksPost(job)).sort((a, b) => (b.matchRating ?? -1) - (a.matchRating ?? -1)),
@@ -343,13 +358,17 @@ export function JobsScreen({ jobs, busy, boardFull, waitingFull, actions, waitin
             </button>
           ))}
         </div>
-        {!adding && !boardFull && (
-          <button type="button" className="link" onClick={() => setAdding(true)}>Add a job</button>
-        )}
+        <div className="jobs-tools">
+          <select aria-label="Show jobs from" value={site} onChange={(e) => setSite(e.target.value)}>
+            <option value="">All sites</option>
+            {SITE_GROUPS.map((name) => <option key={name}>{name}</option>)}
+          </select>
+          {!adding && <button type="button" className="btn btn-alt" onClick={() => setAdding(true)}>Add a job</button>}
+        </div>
       </div>
-      {adding && <AddJob busy={busy} onAdd={onAdd} onDone={() => { setAdding(false); setTab('new'); }} />}
+      {adding && <AddJob busy={busy} onAdd={onAdd} onDone={() => { setAdding(false); setTab('new'); setSite(''); }} />}
       {tab === 'new' && boardFull && (
-        <p className="soft full-note">The board is full. Approve or skip a job to make room.</p>
+        <p className="soft full-note">The board is full, so Finder is paused. Approve or skip a job to make room. You can still add your own.</p>
       )}
       {tab === 'waiting' && lists.waiting.length > 0 && (
         <p className="soft full-note">
@@ -369,7 +388,7 @@ export function JobsScreen({ jobs, busy, boardFull, waitingFull, actions, waitin
           onPost={(id, post) => { if (tab === 'waiting') setSent(job.company); onPost(id, post); }}
         />
       ))}
-      {lists[tab].length === 0 && <p className="empty">{tab === 'new' && lists.waiting.length > 0 ? 'Nothing to check yet. Some jobs need their post first.' : 'Nothing here yet.'}</p>}
+      {lists[tab].length === 0 && <p className="empty">{site ? `No jobs from ${site === 'Others' ? 'other sites' : site} here.` : tab === 'new' && lists.waiting.length > 0 ? 'Nothing to check yet. Some jobs need their post first.' : 'Nothing here yet.'}</p>}
     </>
   );
 }

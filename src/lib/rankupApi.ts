@@ -1,8 +1,10 @@
+import { NO_COMPANY } from '../utils/jobs';
 import { supabase } from './supabase';
 import type {
   AgentId,
   AgentRequestItem,
   MatchLogEntry,
+  NewJobInput,
   PlayerProgress,
   SentinelDetail,
   SentinelPart,
@@ -421,41 +423,34 @@ export async function pollAgentRequests(userId: string): Promise<{
   };
 }
 
-export async function createManualTarget(input: {
-  company: string;
-  role: string;
-  location: string;
-  source: string;
-  jobUrl?: string;
-  jobDescription?: string;
-  matchRating: number | null;
-  sentinelSummary: string;
-}): Promise<TargetItem> {
-  const client = requireClient();
-  const cleanCompany = input.company.trim();
-  const cleanRole = input.role.trim();
-  const dedupeKey = `${cleanCompany.toLowerCase()}|${cleanRole.toLowerCase()}`;
+/** Finder uses the same company|title key, so a job you add by hand won't come back from an alert. */
+export function jobKey(company: string, role: string, post: string): string {
+  const title = role.trim().toLowerCase();
+  if (company.trim()) return `${company.trim().toLowerCase()}|${title}`;
+  // Many posts don't name the company. The start of the post tells two of them apart.
+  return `|${title}|${post.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 120)}`;
+}
 
+export async function createManualTarget(input: NewJobInput): Promise<TargetItem> {
+  const client = requireClient();
   const { data, error } = await client
     .from('targets')
     .insert({
-      company: cleanCompany,
-      role: cleanRole,
-      location: input.location.trim() || 'Remote',
-      source: input.source.trim() || 'Manual',
-      job_url: input.jobUrl?.trim() || null,
-      job_description: input.jobDescription?.trim() || null,
-      match_rating:
-        input.matchRating === null
-          ? null
-          : Math.max(0, Math.min(100, Math.round(input.matchRating))),
+      company: input.company.trim() || NO_COMPANY,
+      role: input.role.trim(),
+      location: 'Location not listed',
+      source: input.source.trim(),
+      job_url: input.jobUrl.trim() || null,
+      job_description: input.jobDescription.trim(),
+      match_rating: null,
       status: 'target_spotted',
-      sentinel_summary: input.sentinelSummary.trim(),
-      dedupe_key: dedupeKey,
+      sentinel_summary: 'You added this job. Waiting for Scorer.',
+      dedupe_key: jobKey(input.company, input.role, input.jobDescription),
     })
     .select('*')
     .single();
 
+  if (error?.code === '23505') throw new Error('it is already in Rankup.');
   if (error) throw new Error(error.message);
   return mapTarget(data as DbTargetRow);
 }

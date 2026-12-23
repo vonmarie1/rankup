@@ -130,6 +130,8 @@ summary { padding: 8px 0; color: #1f56a3; font-weight: 600; cursor: pointer; }
 /* Jobs */
 .jobs-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-bottom: 12px; }
 .tabs { display: flex; }
+.jobs-tools { display: flex; align-items: center; gap: 10px; }
+.jobs-tools select { width: auto; margin: 0; }
 .tabs button { min-height: 44px; padding: 4px 10px; background: none; border: 0; border-bottom: 4px solid transparent; font-size: 17px; }
 .tabs [aria-pressed='true'] { border-color: var(--blue); }
 .full-note { margin-bottom: 12px; }

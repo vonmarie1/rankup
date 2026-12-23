@@ -27,7 +27,7 @@ Web app (React)  --writes a request row-->  Supabase (PostgreSQL)
 
 - **No direct calls between the app and n8n.** A button in the app (for example "Find jobs") writes a row to an `agent_requests` table. The n8n Poller claims pending rows with `FOR UPDATE SKIP LOCKED`, so two runs never take the same request, and marks each one done or failed. Requests that stay in processing too long (15 minutes for scoring, 45 for a search) are failed automatically.
 - **Nothing on the n8n machine is exposed to the internet.** n8n only polls the database.
-- **Job sites' rules are respected.** Nothing scrapes LinkedIn, JobStreet or OnlineJobs.ph. Scout reads the job alert emails those sites already send to my Gmail, plus two job APIs (Himalayas and Jobicy). Alert emails don't include the full post, so I paste it into the app before Sentinel scores it.
+- **Job sites' rules are respected.** Nothing scrapes LinkedIn, JobStreet or OnlineJobs.ph. Scout reads the job alert emails those sites already send to my Gmail, plus two job APIs (Himalayas and Jobicy). Alert emails don't include the full post, so I paste it into the app before Sentinel scores it. For a job I find myself, **Add a job** takes the title, the post and where I found it, and Sentinel scores it the same way.
 - **Every agent action is logged** in a `match_log` table: time, agent, model, cost, result and reason.
 
 ## The scoring agent (Sentinel)

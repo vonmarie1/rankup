@@ -10,6 +10,17 @@ export const MIN_GOAL = 5;
 export const MAX_GOAL = 10;
 export const GOOD_SCORE = 70;
 
+export const NO_COMPANY = 'Company not listed';
+/** The company, or the title when the post doesn't name one. */
+export const jobName = (job: TargetItem) => (job.company === NO_COMPANY ? job.role : job.company);
+export const SITE_GROUPS = ['LinkedIn', 'JobStreet', 'OnlineJobs.ph', 'Others'];
+
+/** The site a job came from. Himalayas, Jobicy and anything you typed yourself count as Others. */
+export function siteGroup(job: TargetItem): string {
+  const source = job.source.trim().toLowerCase();
+  return SITE_GROUPS.find((name) => name.toLowerCase() === source) ?? 'Others';
+}
+
 const WAITING: TargetStatus[] = ['match_played', 'gone_dark'];
 
 export function isFollowUpDue(job: TargetItem): boolean {

@@ -1,9 +1,9 @@
 import type { MatchLogEntry, TargetItem } from '../types/rankup';
-import { historyLine, plain } from '../utils/jobs';
+import { historyLine, jobName, plain } from '../utils/jobs';
 
 export function HistoryScreen({ logs, jobs }: { logs: MatchLogEntry[]; jobs: TargetItem[] }) {
   if (logs.length === 0) return <p className="empty">Nothing yet. Your helpers' work will show up here.</p>;
-  const companies = new Map(jobs.map((job) => [job.code, job.company]));
+  const companies = new Map(jobs.map((job) => [job.code, jobName(job)]));
 
   return (
     <ul className="history">

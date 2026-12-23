@@ -6,6 +6,7 @@ import { Panel } from './components/Panel';
 import {
   createManualTarget,
   deleteTargetRow,
+  jobKey,
   loadRequestResults,
   loadWorkspaceData,
   pollAgentRequests,
@@ -27,7 +28,7 @@ import type {
   PlayerProgress,
   TargetItem,
 } from './types/rankup';
-import { GOOD_SCORE, MAX_NEW_JOBS, MAX_WAITING_JOBS, isNew, lacksPost, needsAction, plain, scorerProblem } from './utils/jobs';
+import { GOOD_SCORE, MAX_NEW_JOBS, MAX_WAITING_JOBS, isNew, jobName, lacksPost, needsAction, plain, scorerProblem, statusLabel } from './utils/jobs';
 
 const PLACES: Array<[PlaceId, string]> = [
   ['jobs', 'Jobs'],
@@ -100,7 +101,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
           setError(`Finder had a problem: ${plain(finderFailed.errorMessage || 'no reason was saved.')}`);
         } else if (scorerFailed.length > 0) {
           const job = fresh.targets.find((t) => t.dbId === scorerFailed[0].targetId);
-          const who = scorerFailed.length > 1 ? `${scorerFailed.length} jobs` : job?.company ?? 'a job';
+          const who = scorerFailed.length > 1 ? `${scorerFailed.length} jobs` : job ? jobName(job) : 'a job';
           const old = scorerFailed.length === 1 && job && job.matchRating !== null ? ` ${job.matchRating} is still the old score.` : '';
           setError(`Scorer couldn't read ${who}. ${scorerProblem(scorerFailed[0].errorMessage)}${old}`);
         } else {
@@ -143,7 +144,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
       replaceJob(await updateTargetRow(job.dbId, userId, { last_activity_at: new Date().toISOString(), ...patch }));
     } catch (err) {
       replaceJob(job);
-      setError(`Couldn't save ${job.company}: ${errorText(err)}`);
+      setError(`Couldn't save ${jobName(job)}: ${errorText(err)}`);
       setBusy(false);
       return;
     }
@@ -152,9 +153,9 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
         const progress = await savePlayerProgress(userId, nextProgress(data.progress));
         setData((prev) => prev && { ...prev, progress });
       }
-      setNote(message(job.company));
+      setNote(message(jobName(job)));
     } catch (err) {
-      setError(`${job.company} was saved, but your weekly numbers weren't: ${errorText(err)}`);
+      setError(`${jobName(job)} was saved, but your weekly numbers weren't: ${errorText(err)}`);
     } finally {
       setBusy(false);
     }
@@ -203,9 +204,9 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
     try {
       await deleteTargetRow(job.dbId, userId);
       setData((prev) => prev && { ...prev, targets: prev.targets.filter((t) => t.id !== id) });
-      setNote(`${job.company} deleted.`);
+      setNote(`${jobName(job)} deleted.`);
     } catch (err) {
-      setError(`Couldn't delete ${job.company}: ${errorText(err)}`);
+      setError(`Couldn't delete ${jobName(job)}: ${errorText(err)}`);
     } finally {
       setBusy(false);
     }
@@ -222,37 +223,45 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
   }
 
   /** Save the post you pasted, then ask Scorer to read it. */
-  async function savePost(id: string, post: string) {
+  async function savePost(id: string, post: string): Promise<boolean> {
     const job = jobs.find((t) => t.id === id);
-    if (!job) return;
+    if (!job) return false;
     setBusy(true);
     setError(null);
     try {
       const saved = await updateTargetRow(job.dbId, userId, { job_description: post });
       replaceJob(saved);
       await askForScore(saved);
-      setNote(`Scorer will read ${job.company} in about 2 minutes.`);
+      setNote(`Scorer will read ${jobName(job)} in about 2 minutes.`);
+      return true;
     } catch (err) {
-      setError(`Couldn't save the post for ${job.company}: ${errorText(err)}`);
+      setError(`Couldn't save the post for ${jobName(job)}: ${errorText(err)}`);
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
+  /** Save a job you found yourself, then ask Scorer to read it. */
   async function addJob(input: NewJobInput): Promise<boolean> {
-    setBusy(true);
     setError(null);
+    const same = input.company && jobs.find((t) => jobKey(t.company, t.role, '') === jobKey(input.company, input.role, ''));
+    if (same) {
+      // Finder already has it from an alert email, so this is the post it was waiting for.
+      if (isNew(same) && lacksPost(same)) return savePost(same.id, input.jobDescription);
+      setError(`${same.company} is already in Rankup with that job title. It's marked ${statusLabel(same)}.`);
+      return false;
+    }
+    setBusy(true);
     try {
-      const askScorer = input.matchRating === null && input.jobDescription !== '';
-      const job = await createManualTarget({
-        ...input,
-        sentinelSummary: askScorer ? 'You added this job. Waiting for Scorer.' : 'You added this job.',
-      });
+      const job = await createManualTarget(input);
       setData((prev) => prev && { ...prev, targets: [job, ...prev.targets] });
-      if (askScorer) {
+      try {
         await askForScore(job);
+        setNote(`${job.role} is on the board. Scorer will read it in about 2 minutes.`);
+      } catch (err) {
+        setError(`${job.role} was saved, but Scorer wasn't asked: ${errorText(err)} Open the job and ask Scorer to read it.`);
       }
-      setNote(`${job.company} is on the board.`);
       return true;
     } catch (err) {
       setError(`Couldn't add that job: ${errorText(err)}`);
@@ -269,7 +278,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
     try {
       const req = await queueAgentRequest({
         requestType: 'scout_now',
-        payload: { max_slots: MAX_NEW_JOBS, remaining_slots: MAX_NEW_JOBS - newJobs.length },
+        payload: { max_slots: MAX_NEW_JOBS, remaining_slots: Math.max(0, MAX_NEW_JOBS - newJobs.length) },
       });
       openRequests.current = [req.id, ...openRequests.current];
       setData((prev) => prev && { ...prev, latestScoutRequest: req, pendingRequests: [req, ...prev.pendingRequests] });
