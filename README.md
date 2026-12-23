@@ -80,6 +80,8 @@ cp .env.example .env.local   # then add your Supabase URL and publishable key
 npm run dev
 ```
 
+To try it with made-up jobs and no database, run `npm run dev -- --mode demo`. `npm run build:demo` builds the same demo for hosting.
+
 The database schema is in `supabase/schema.sql`.
 
 ## Status

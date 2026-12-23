@@ -13,6 +13,14 @@ export const GOOD_SCORE = 70;
 export const NO_COMPANY = 'Company not listed';
 /** The company, or the title when the post doesn't name one. */
 export const jobName = (job: TargetItem) => (job.company === NO_COMPANY ? job.role : job.company);
+/** Finder uses the same company|title key, so a job you add by hand won't come back from an alert. */
+export function jobKey(company: string, role: string, post: string): string {
+  const title = role.trim().toLowerCase();
+  if (company.trim()) return `${company.trim().toLowerCase()}|${title}`;
+  // Many posts don't name the company. The start of the post tells two of them apart.
+  return `|${title}|${post.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 120)}`;
+}
+
 export const SITE_GROUPS = ['LinkedIn', 'JobStreet', 'OnlineJobs.ph', 'Others'];
 
 /** The site a job came from. Himalayas, Jobicy and anything you typed yourself count as Others. */

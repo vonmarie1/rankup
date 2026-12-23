@@ -13,6 +13,7 @@ import {
   postedLabel,
   statusLabel,
 } from '../utils/jobs';
+import { IS_DEMO, SAMPLE_POST, SCORE_WAIT } from '../utils/demo';
 import { pasteWithLines } from '../utils/paste';
 import { hiddenInstructions, jobParts, repairLines } from '../utils/post';
 
@@ -93,7 +94,7 @@ function PlainList({ title, items }: { title: string; items: string[] }) {
 
 /** LinkedIn, JobStreet and OnlineJobs.ph don't let apps copy their posts, so you paste them. */
 function PastePost({ job, busy, onPost }: { job: TargetItem; busy: boolean; onPost: (id: string, post: string) => void }) {
-  const [post, setPost] = useState('');
+  const [post, setPost] = useState(SAMPLE_POST);
   return (
     <form
       className="paste-post"
@@ -103,7 +104,7 @@ function PastePost({ job, busy, onPost }: { job: TargetItem; busy: boolean; onPo
       }}
     >
       <label>
-        To score this job, open the post, copy all of it and paste it here
+        {IS_DEMO ? 'A sample post is filled in. Press Score it to see what happens.' : 'To score this job, open the post, copy all of it and paste it here'}
         <textarea rows={3} value={post} onPaste={pasteWithLines} onChange={(e) => setPost(e.target.value)} />
       </label>
       <button type="submit" className="btn" disabled={busy || post.trim().length < MIN_POST}>Score it</button>
@@ -161,7 +162,7 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
 
       {job.matchRating === null && !isFinished(job) && (
         waiting ? (
-          <p className="soft">Scorer will read this in about 2 minutes.</p>
+          <p className="soft">Scorer will read this in {SCORE_WAIT}.</p>
         ) : job.jobDescription?.trim() ? (
           <div className="actions">
             <button type="button" className="btn btn-alt" disabled={busy} onClick={() => onPost(job.id, job.jobDescription ?? '')}>
@@ -190,7 +191,7 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
             {/* Scoring resets the last activity date, so this is only for jobs you haven't applied to yet. */}
             {job.matchRating !== null && (isNew(job) || job.status === 'locked_in') && (
               waiting ? (
-                <p className="soft">Scorer is reading this again. It takes about 2 minutes.</p>
+                <p className="soft">Scorer is reading this again. It takes {SCORE_WAIT}.</p>
               ) : (
                 <button type="button" className="link" disabled={busy} onClick={() => onPost(job.id, job.jobDescription ?? '')}>
                   Ask Scorer to read it again
@@ -280,7 +281,7 @@ function AddJob({ busy, onAdd, onDone }: {
   onDone: () => void;
 }) {
   const [site, setSite] = useState('');
-  const [post, setPost] = useState('');
+  const [post, setPost] = useState(SAMPLE_POST);
   const tooShort = post.trim().length < MIN_POST;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -376,7 +377,7 @@ export function JobsScreen({ jobs: allJobs, busy, boardFull, waitingFull, action
           Jobs you leave for 14 days are skipped.
         </p>
       )}
-      {tab === 'waiting' && sent && <p className="soft full-note" role="status">{sent} moved to New. Scorer will read it in about 2 minutes.</p>}
+      {tab === 'waiting' && sent && <p className="soft full-note" role="status">{sent} moved to New. Scorer will read it in {SCORE_WAIT}.</p>}
       {lists[tab].map((job) => (
         <JobCard
           key={job.id}

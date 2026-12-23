@@ -6,7 +6,6 @@ import { Panel } from './components/Panel';
 import {
   createManualTarget,
   deleteTargetRow,
-  jobKey,
   loadRequestResults,
   loadWorkspaceData,
   pollAgentRequests,
@@ -28,7 +27,8 @@ import type {
   PlayerProgress,
   TargetItem,
 } from './types/rankup';
-import { GOOD_SCORE, MAX_NEW_JOBS, MAX_WAITING_JOBS, isNew, jobName, lacksPost, needsAction, plain, scorerProblem, statusLabel } from './utils/jobs';
+import { IS_DEMO, SCORE_WAIT } from './utils/demo';
+import { GOOD_SCORE, MAX_NEW_JOBS, MAX_WAITING_JOBS, isNew, jobKey, jobName, lacksPost, needsAction, plain, scorerProblem, statusLabel } from './utils/jobs';
 
 const PLACES: Array<[PlaceId, string]> = [
   ['jobs', 'Jobs'],
@@ -37,7 +37,7 @@ const PLACES: Array<[PlaceId, string]> = [
   ['history', 'History'],
   ['team', 'Team'],
 ];
-const POLL_MS = 15000;
+const POLL_MS = IS_DEMO ? 1000 : 15000;
 // n8n checks every 2 minutes, so a longer wait usually means it isn't running.
 const SLOW_START_MS = 5 * 60 * 1000;
 
@@ -232,7 +232,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
       const saved = await updateTargetRow(job.dbId, userId, { job_description: post });
       replaceJob(saved);
       await askForScore(saved);
-      setNote(`Scorer will read ${jobName(job)} in about 2 minutes.`);
+      setNote(`Scorer will read ${jobName(job)} in ${SCORE_WAIT}.`);
       return true;
     } catch (err) {
       setError(`Couldn't save the post for ${jobName(job)}: ${errorText(err)}`);
@@ -258,7 +258,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
       setData((prev) => prev && { ...prev, targets: [job, ...prev.targets] });
       try {
         await askForScore(job);
-        setNote(`${job.role} is on the board. Scorer will read it in about 2 minutes.`);
+        setNote(`${job.role} is on the board. Scorer will read it in ${SCORE_WAIT}.`);
       } catch (err) {
         setError(`${job.role} was saved, but Scorer wasn't asked: ${errorText(err)} Open the job and ask Scorer to read it.`);
       }
@@ -336,7 +336,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
             </button>
           ))}
         </nav>
-        <button type="button" className="sign-out" onClick={() => void onSignOut()}>Sign out</button>
+        <button type="button" className="sign-out" onClick={() => void onSignOut()}>{IS_DEMO ? 'Start over' : 'Sign out'}</button>
       </header>
 
       <main>

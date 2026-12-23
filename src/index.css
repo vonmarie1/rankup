@@ -189,6 +189,11 @@ input:not([type='checkbox']), textarea, select { display: block; width: 100%; mi
 .auth-card .panel-box { display: grid; gap: 14px; }
 .auth-card .btn { justify-content: center; }
 
+.demo { height: 100dvh; display: flex; flex-direction: column; }
+.demo .app { flex: 1; height: auto; min-height: 0; }
+.demo-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 16px; padding: 2px 12px; background: var(--paper); border-bottom: 3px solid var(--wood); }
+.demo-bar a { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; }
+
 @media (max-width: 640px) {
   .topbar { flex-wrap: wrap; padding: 6px 12px 0; }
   .topbar h1 { font-size: 24px; }

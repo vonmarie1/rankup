@@ -1,4 +1,4 @@
-import { NO_COMPANY } from '../utils/jobs';
+import { jobKey, NO_COMPANY } from '../utils/jobs';
 import { supabase } from './supabase';
 import type {
   AgentId,
@@ -421,14 +421,6 @@ export async function pollAgentRequests(userId: string): Promise<{
       ? mapRequest(latestScoutRes.data as DbRequestRow)
       : null,
   };
-}
-
-/** Finder uses the same company|title key, so a job you add by hand won't come back from an alert. */
-export function jobKey(company: string, role: string, post: string): string {
-  const title = role.trim().toLowerCase();
-  if (company.trim()) return `${company.trim().toLowerCase()}|${title}`;
-  // Many posts don't name the company. The start of the post tells two of them apart.
-  return `|${title}|${post.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 120)}`;
 }
 
 export async function createManualTarget(input: NewJobInput): Promise<TargetItem> {

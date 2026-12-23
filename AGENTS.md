@@ -37,7 +37,10 @@ Rankup is Vonmar's job-hunt pipeline shown as a small pixel-art office. This rep
 Scores of 70 or more are shown in green.
 
 ## Not in this repo / not in v1
-n8n workflows, AI prompts, auto-sending applications, CV tailoring, public demo mode.
+n8n workflows, AI prompts, auto-sending applications, CV tailoring.
+
+## Public demo
+`npm run build:demo` builds the same app with made-up jobs from `src/demo/`. It has no login and no database, and it must always say the data is made up. Never put real companies, real job posts or Vonmar's profile in it.
 
 > The dated notes below are history. Where they describe the old campus design or game wording, the sections above win.
 
