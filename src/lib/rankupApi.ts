@@ -1,5 +1,6 @@
 import { jobKey, NO_COMPANY } from '../utils/jobs';
 import { supabase } from './supabase';
+import type { ApplicationPack } from '../types/pack';
 import type {
   AgentId,
   AgentRequestItem,
@@ -22,6 +23,7 @@ interface DbTargetRow {
   job_url: string | null;
   job_description: string | null;
   posted_at: string | null;
+  posted_confirmed: boolean;
   match_rating: number | null;
   status: TargetStatus;
   sentinel_summary: string;
@@ -75,7 +77,7 @@ interface DbRequestRow {
 const AGENT_NAMES: Record<AgentId, string> = {
   scout: 'Finder',
   sentinel: 'Scorer',
-  support: 'Support',
+  support: 'Tailor',
   checker: 'Checker',
   anchor: 'Anchor',
   entry: 'Entry',
@@ -212,6 +214,7 @@ function mapTarget(row: DbTargetRow): TargetItem {
     jobDescription: typeof row.job_description === 'string' ? row.job_description : null,
     postedAt: row.posted_at ?? null,
     daysSincePosted: row.posted_at ? daysSince(row.posted_at) : null,
+    postedConfirmed: Boolean(row.posted_confirmed),
     matchRating,
     status: row.status,
     spottedAt: formatShortDate(row.spotted_at),
@@ -292,7 +295,23 @@ function requireClient() {
   return supabase;
 }
 
+interface DbPackRow {
+  target_id: number;
+  resume: ApplicationPack['resume'];
+  file_name: string;
+  subject: string;
+  message: string;
+  answers: ApplicationPack['answers'];
+  missing: string[];
+}
+
+const mapPack = (row: DbPackRow): ApplicationPack => ({
+  targetId: row.target_id, resume: row.resume, fileName: row.file_name, subject: row.subject, message: row.message, answers: row.answers, missing: row.missing,
+});
+
 export interface WorkspacePayload {
+  packs: ApplicationPack[];
+  contactLine: string;
   targets: TargetItem[];
   logs: MatchLogEntry[];
   progress: PlayerProgress;
@@ -303,7 +322,7 @@ export interface WorkspacePayload {
 export async function loadWorkspaceData(userId: string): Promise<WorkspacePayload> {
   const client = requireClient();
 
-  const [targetsRes, logsRes, progressRes, requestsRes, latestScoutRes] = await Promise.all([
+  const [targetsRes, logsRes, progressRes, requestsRes, latestScoutRes, packsRes, contactRes] = await Promise.all([
     client.from('targets').select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
     client
       .from('match_log')
@@ -326,6 +345,8 @@ export async function loadWorkspaceData(userId: string): Promise<WorkspacePayloa
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
+    client.from('application_packs').select('target_id, resume, file_name, subject, message, answers, missing').eq('user_id', userId),
+    client.from('resume_contact').select('contact_line').eq('user_id', userId).maybeSingle(),
   ]);
 
   if (targetsRes.error) throw new Error(targetsRes.error.message);
@@ -333,6 +354,8 @@ export async function loadWorkspaceData(userId: string): Promise<WorkspacePayloa
   if (progressRes.error) throw new Error(progressRes.error.message);
   if (requestsRes.error) throw new Error(requestsRes.error.message);
   if (latestScoutRes.error) throw new Error(latestScoutRes.error.message);
+  if (packsRes.error) throw new Error(packsRes.error.message);
+  if (contactRes.error) throw new Error(contactRes.error.message);
 
   const currentMonday = getCurrentMondayIso();
   let progressRow = progressRes.data as DbProgressRow | null;
@@ -368,6 +391,8 @@ export async function loadWorkspaceData(userId: string): Promise<WorkspacePayloa
   }
 
   return {
+    packs: ((packsRes.data ?? []) as DbPackRow[]).map(mapPack),
+    contactLine: (contactRes.data as { contact_line: string } | null)?.contact_line ?? '',
     targets: ((targetsRes.data ?? []) as DbTargetRow[]).map(mapTarget),
     logs: ((logsRes.data ?? []) as DbMatchLogRow[]).map(mapMatchLog),
     progress: mapProgress(progressRow),
@@ -423,6 +448,23 @@ export async function pollAgentRequests(userId: string): Promise<{
   };
 }
 
+const postAge = (days: number | null) =>
+  days === null ? {} : { posted_at: new Date(Date.now() - days * 86400000).toISOString(), posted_confirmed: true };
+
+export async function savePack(userId: string, pack: ApplicationPack): Promise<void> {
+  const { error } = await requireClient()
+    .from('application_packs')
+    .update({ message: pack.message, answers: pack.answers })
+    .eq('user_id', userId)
+    .eq('target_id', pack.targetId);
+  if (error) throw new Error(error.message);
+}
+
+export async function saveContactLine(userId: string, line: string): Promise<void> {
+  const { error } = await requireClient().from('resume_contact').upsert({ user_id: userId, contact_line: line });
+  if (error) throw new Error(error.message);
+}
+
 export async function createManualTarget(input: NewJobInput): Promise<TargetItem> {
   const client = requireClient();
   const { data, error } = await client
@@ -435,6 +477,7 @@ export async function createManualTarget(input: NewJobInput): Promise<TargetItem
       job_url: input.jobUrl.trim() || null,
       job_description: input.jobDescription.trim(),
       match_rating: null,
+      ...postAge(input.postAge),
       status: 'target_spotted',
       sentinel_summary: 'You added this job. Waiting for Scorer.',
       dedupe_key: jobKey(input.company, input.role, input.jobDescription),
@@ -455,6 +498,8 @@ export async function updateTargetRow(
     anchor_hold?: boolean;
     pings_sent?: number;
     job_description?: string;
+    posted_at?: string;
+    posted_confirmed?: boolean;
     last_activity_at?: string;
     updated_at?: string;
   },
@@ -487,7 +532,7 @@ export async function deleteTargetRow(dbId: number, userId: string): Promise<voi
 }
 
 export async function queueAgentRequest(input: {
-  requestType: 'scout_now' | 'score_target';
+  requestType: 'scout_now' | 'score_target' | 'make_pack';
   targetId?: number | null;
   payload?: Record<string, unknown>;
 }): Promise<AgentRequestItem> {

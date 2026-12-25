@@ -33,6 +33,21 @@ function htmlToLines(html: string): string {
     .trim();
 }
 
+/** Reads the clipboard for the "Paste from clipboard" button. Your browser may ask for permission first. */
+export async function readClipboard(): Promise<string> {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      if (item.types.includes('text/html')) {
+        const text = htmlToLines(await (await item.getType('text/html')).text());
+        if (text) return text;
+      }
+    }
+  } catch {
+    // Some browsers only allow plain text.
+  }
+  return (await navigator.clipboard.readText()).trim();
+}
+
 /** LinkedIn's plain text loses its line breaks when you paste it, so use the formatted copy instead. */
 export function pasteWithLines(e: ClipboardEvent<HTMLTextAreaElement>) {
   const html = e.clipboardData.getData('text/html');

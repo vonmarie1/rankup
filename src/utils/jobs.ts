@@ -92,11 +92,18 @@ export function plain(text: string): string {
   return text.replace(/\bScout\b/g, 'Finder').replace(/\bSentinel\b/g, 'Scorer');
 }
 
-export function postedLabel(days: number | null | undefined): string | null {
+/** Alert emails don't say when a job was posted, so an old job can arrive in a new email. */
+export function postedLabel(job: TargetItem): string | null {
+  const days = job.daysSincePosted;
   if (days === null || days === undefined || !Number.isFinite(days)) return null;
-  if (days <= 0) return 'Posted today';
-  return days === 1 ? 'Posted yesterday' : `Posted ${days} days ago`;
+  const fromAlert = siteGroup(job) !== 'Others' && !job.postedConfirmed;
+  const what = fromAlert ? 'Alert received' : 'Posted';
+  if (days <= 0) return `${what} today`;
+  return days === 1 ? `${what} yesterday` : `${what} ${job.postedConfirmed && days > 1 ? 'about ' : ''}${days} days ago`;
 }
+
+/** What you can pick when you paste a post. The value is a rough number of days. */
+export const POST_AGES: Array<[string, string]> = [['', 'Not sure'], ['0', 'Today'], ['4', 'This week'], ['10', '1 to 2 weeks'], ['21', '2 to 4 weeks'], ['45', 'Over a month']];
 
 export function historyLine(agentId: AgentId, result: string, company?: string): string {
   const raw = result.trim();
@@ -104,8 +111,10 @@ export function historyLine(agentId: AgentId, result: string, company?: string):
   if (found) return `Finder added ${found[1]} ${found[1] === '1' ? 'job' : 'jobs'}`;
   const scored = /^scored_(\d+)$/i.exec(raw);
   if (scored) return `Scorer gave ${company ?? 'a job'} a score of ${scored[1]}`;
-  const who = agentId === 'scout' ? 'Finder' : 'Scorer';
+  const who = agentId === 'scout' ? 'Finder' : agentId === 'support' ? 'Tailor' : 'Scorer';
   switch (raw.toLowerCase()) {
+    case 'pack_ready':
+      return `Tailor made an application for ${company ?? 'a job'}`;
     case 'inbox_full':
       return 'Finder stopped because the board is full';
     case 'no_unscored':

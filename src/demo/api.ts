@@ -1,8 +1,10 @@
 // The demo build swaps this file in for src/lib/rankupApi.ts.
 // Everything stays in this browser tab, and refreshing the page starts over.
+import type { ApplicationPack } from '../types/pack';
 import type { WorkspacePayload } from '../lib/rankupApi';
 import type { AgentId, AgentRequestItem, MatchLogEntry, NewJobInput, PlayerProgress, TargetItem, TargetStatus } from '../types/rankup';
 import { NO_COMPANY } from '../utils/jobs';
+import { samplePack } from './pack';
 import { foundJobs, makeJob, SAMPLE_POST, SAMPLE_SCORE, scoreOf, startingJobs, TYPED_SCORE } from './jobs';
 
 export type { WorkspacePayload };
@@ -11,6 +13,8 @@ const FINDER_MS = 5000;
 const SCORER_MS = 4000;
 
 let jobs = startingJobs();
+let packs: ApplicationPack[] = [];
+let contactLine = '';
 let finderHasRun = false;
 let requests: AgentRequestItem[] = [];
 let progress: PlayerProgress = {
@@ -41,6 +45,12 @@ function finish(req: AgentRequestItem) {
     jobs = [...found, ...jobs];
     log('scout', `found_${found.length}`, found.length ? 'Checked 24 jobs: 15 repeats, 5 not automation, 2 too senior. 1 added to the board, 1 waiting for its post.' : 'Checked 24 jobs: all of them are already here.');
     for (const job of found) if (job.matchRating !== null) log('sentinel', `scored_${job.matchRating}`, job.sentinelSummary, job);
+  } else if (req.requestType === 'make_pack') {
+    const job = jobs.find((item) => item.dbId === req.targetId);
+    if (job) {
+      packs = [samplePack(job), ...packs.filter((p) => p.targetId !== job.dbId)];
+      log('support', 'pack_ready', 'Picked 3 projects and 11 lines. One page. Everything passed.', job);
+    }
   } else {
     const job = jobs.find((item) => item.dbId === req.targetId);
     if (job) {
@@ -53,7 +63,7 @@ function finish(req: AgentRequestItem) {
 }
 
 export async function loadWorkspaceData(_userId: string): Promise<WorkspacePayload> {
-  return copy({ targets: jobs, logs, progress, pendingRequests: open(), latestScoutRequest: latestScout() });
+  return copy({ packs, contactLine, targets: jobs, logs, progress, pendingRequests: open(), latestScoutRequest: latestScout() });
 }
 
 export async function loadRequestResults(_userId: string, ids: number[]): Promise<AgentRequestItem[]> {
@@ -66,9 +76,10 @@ export async function pollAgentRequests(_userId: string) {
 
 export async function createManualTarget(input: NewJobInput): Promise<TargetItem> {
   const job = makeJob({
-    company: input.company.trim() || NO_COMPANY, role: input.role.trim(), source: input.source, location: 'Location not listed', posted: null, post: input.jobDescription.trim(),
+    company: input.company.trim() || NO_COMPANY, role: input.role.trim(), source: input.source, location: 'Location not listed', posted: input.postAge, post: input.jobDescription.trim(),
   });
   job.jobUrl = input.jobUrl.trim() || null;
+  job.postedConfirmed = input.postAge !== null;
   jobs = [job, ...jobs];
   return copy(job);
 }
@@ -76,7 +87,7 @@ export async function createManualTarget(input: NewJobInput): Promise<TargetItem
 export async function updateTargetRow(
   dbId: number,
   _userId: string,
-  patch: { status?: TargetStatus; anchor_hold?: boolean; pings_sent?: number; last_activity_at?: string; job_description?: string },
+  patch: { status?: TargetStatus; anchor_hold?: boolean; pings_sent?: number; last_activity_at?: string; job_description?: string; posted_at?: string; posted_confirmed?: boolean },
 ): Promise<TargetItem> {
   const job = jobs.find((item) => item.dbId === dbId);
   if (!job) throw new Error('that job is gone.');
@@ -84,15 +95,25 @@ export async function updateTargetRow(
   if (patch.anchor_hold !== undefined) job.anchorHold = patch.anchor_hold;
   if (patch.pings_sent !== undefined) job.pingsSent = patch.pings_sent;
   if (patch.job_description !== undefined) job.jobDescription = patch.job_description;
+  if (patch.posted_at) job.daysSincePosted = Math.round((Date.now() - Date.parse(patch.posted_at)) / 86400000);
+  if (patch.posted_confirmed !== undefined) job.postedConfirmed = patch.posted_confirmed;
   if (patch.last_activity_at) job.daysSinceLastActivity = Math.floor((Date.now() - Date.parse(patch.last_activity_at)) / 86400000);
   return copy(job);
+}
+
+export async function savePack(_userId: string, pack: ApplicationPack): Promise<void> {
+  packs = packs.map((p) => (p.targetId === pack.targetId ? copy(pack) : p));
+}
+
+export async function saveContactLine(_userId: string, line: string): Promise<void> {
+  contactLine = line;
 }
 
 export async function deleteTargetRow(dbId: number, _userId: string): Promise<void> {
   jobs = jobs.filter((job) => job.dbId !== dbId);
 }
 
-export async function queueAgentRequest(input: { requestType: 'scout_now' | 'score_target'; targetId?: number | null; payload?: Record<string, unknown> }): Promise<AgentRequestItem> {
+export async function queueAgentRequest(input: { requestType: 'scout_now' | 'score_target' | 'make_pack'; targetId?: number | null; payload?: Record<string, unknown> }): Promise<AgentRequestItem> {
   const req: AgentRequestItem = {
     id: requests.length + 1, requestType: input.requestType, targetId: input.targetId ?? null, status: 'processing', errorMessage: null, createdAt: clock(0), createdMs: Date.now(), processedAt: null,
   };

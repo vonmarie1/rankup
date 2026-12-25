@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { ApplicationView } from './ApplicationView';
+import type { ApplicationPack } from '../types/pack';
 import type { JobActions, NewJobInput, SentinelPartKey, TargetItem } from '../types/rankup';
 import {
   GOOD_SCORE,
@@ -10,12 +12,14 @@ import {
   siteGroup,
   SITE_GROUPS,
   plain,
+  POST_AGES,
   postedLabel,
   statusLabel,
 } from '../utils/jobs';
-import { IS_DEMO, SAMPLE_POST, SCORE_WAIT } from '../utils/demo';
-import { pasteWithLines } from '../utils/paste';
+import { IS_DEMO, MAKE_WAIT, SAMPLE_POST, SCORE_WAIT } from '../utils/demo';
+import { pasteWithLines, readClipboard } from '../utils/paste';
 import { hiddenInstructions, jobParts, repairLines } from '../utils/post';
+import { jobWarnings } from '../utils/warnings';
 
 // Shorter than this can't be a full post.
 const MIN_POST = 80;
@@ -92,30 +96,79 @@ function PlainList({ title, items }: { title: string; items: string[] }) {
   );
 }
 
+function PasteButton({ onText }: { onText: (text: string) => void }) {
+  const [problem, setProblem] = useState('');
+  async function paste() {
+    try {
+      const text = await readClipboard();
+      if (text) onText(text);
+      setProblem(text ? '' : 'Your clipboard is empty. Copy the post first.');
+    } catch {
+      setProblem("Your browser didn't allow it. Click the box and press Cmd+V or Ctrl+V.");
+    }
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-alt" onClick={() => void paste()}>Paste from clipboard</button>
+      {problem && <span className="fine" role="status">{problem}</span>}
+    </>
+  );
+}
+
+function PostAge({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label>
+      How old is the post?
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {POST_AGES.map(([days, text]) => <option key={text} value={days}>{text}</option>)}
+      </select>
+    </label>
+  );
+}
+
+const ageOf = (value: string) => (value === '' ? null : Number(value));
+
 /** LinkedIn, JobStreet and OnlineJobs.ph don't let apps copy their posts, so you paste them. */
-function PastePost({ job, busy, onPost }: { job: TargetItem; busy: boolean; onPost: (id: string, post: string) => void }) {
+function PastePost({ job, busy, onPost }: { job: TargetItem; busy: boolean; onPost: (id: string, post: string, age: number | null) => void }) {
   const [post, setPost] = useState(SAMPLE_POST);
+  const [age, setAge] = useState('');
   return (
     <form
       className="paste-post"
       onSubmit={(e) => {
         e.preventDefault();
-        onPost(job.id, post.trim());
+        onPost(job.id, post.trim(), ageOf(age));
       }}
     >
       <label>
         {IS_DEMO ? 'A sample post is filled in. Press Score it to see what happens.' : 'To score this job, open the post, copy all of it and paste it here'}
         <textarea rows={3} value={post} onPaste={pasteWithLines} onChange={(e) => setPost(e.target.value)} />
       </label>
-      <button type="submit" className="btn" disabled={busy || post.trim().length < MIN_POST}>Score it</button>
+      <PostAge value={age} onChange={setAge} />
+      <div className="actions">
+        <PasteButton onText={setPost} />
+        <button type="submit" className="btn" disabled={busy || post.trim().length < MIN_POST}>Score it</button>
+      </div>
     </form>
   );
 }
 
-function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
+/** Everything the application page needs, passed down from the app. */
+export interface PackTools {
+  packs: ApplicationPack[];
+  making: string[];
+  contact: string;
+  onMake: (id: string) => void;
+  onContact: (line: string) => void;
+  onSave: (pack: ApplicationPack) => void;
+}
+
+function JobCard({ job, allJobs, busy, noRoom, actions, waiting, tools, onPost }: {
   job: TargetItem;
+  allJobs: TargetItem[];
+  tools: PackTools;
   waiting: boolean;
-  onPost: (id: string, post: string) => void;
+  onPost: (id: string, post: string, age: number | null) => void;
   busy: boolean;
   noRoom: boolean;
   actions: JobActions;
@@ -128,6 +181,9 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
   const hidden = useMemo(() => hiddenInstructions(detail, job.jobDescription), [detail, job.jobDescription]);
   const jobSite = JOB_SITES[job.source.trim().toLowerCase()];
   const applied = !isExpiredNoReply(job) && ['match_played', 'ping_sent', 'gone_dark'].includes(job.status);
+  const warnings = isFinished(job) || applied ? [] : jobWarnings(job, allJobs);
+  const pack = tools.packs.find((p) => p.targetId === job.dbId);
+  const making = tools.making.includes(job.id);
   const button = (text: string, run: (id: string) => void, main = false, disabled = false) => (
     <button type="button" className={main ? 'btn' : 'btn btn-alt'} disabled={busy || disabled} onClick={() => run(job.id)}>
       {text}
@@ -149,15 +205,13 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
         </div>
       </div>
 
+      {warnings.map((w) => (
+        <p key={w.title} className="warning"><strong>{w.title}</strong> {w.text}</p>
+      ))}
+
       {hidden.length > 0 && !isFinished(job) && <Checklist jobId={job.id} steps={hidden} />}
       {detail && detail.red_flags.length > 0 && (
         <p className="warning"><strong>Be careful:</strong> {detail.red_flags.join('. ')}</p>
-      )}
-
-      {(detail?.work_setup?.kind === 'hybrid' || detail?.work_setup?.kind === 'onsite') && (
-        <p className="warning">
-          <strong>{detail.work_setup.kind === 'onsite' ? 'Office job:' : 'Part office, part home:'}</strong> {detail.work_setup.quote}
-        </p>
       )}
 
       {job.matchRating === null && !isFinished(job) && (
@@ -165,13 +219,25 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
           <p className="soft">Scorer will read this in {SCORE_WAIT}.</p>
         ) : job.jobDescription?.trim() ? (
           <div className="actions">
-            <button type="button" className="btn btn-alt" disabled={busy} onClick={() => onPost(job.id, job.jobDescription ?? '')}>
+            <button type="button" className="btn btn-alt" disabled={busy} onClick={() => onPost(job.id, job.jobDescription ?? '', null)}>
               Ask Scorer to read it
             </button>
           </div>
         ) : (
           <PastePost job={job} busy={busy} onPost={onPost} />
         )
+      )}
+
+      {job.status === 'locked_in' && !job.anchorHold && (
+        pack && !making ? (
+          <details open>
+            <summary>Your application</summary>
+            <ApplicationView job={job} pack={pack} contact={tools.contact} busy={busy} onContact={tools.onContact} onSave={tools.onSave} />
+            <button type="button" className="link" disabled={busy} onClick={() => tools.onMake(job.id)}>Make it again</button>
+          </details>
+        ) : making ? (
+          <p className="soft" role="status">Tailor is making your resume and message. It takes {MAKE_WAIT}.</p>
+        ) : null
       )}
 
       {job.jobDescription?.trim() && (
@@ -193,7 +259,7 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
               waiting ? (
                 <p className="soft">Scorer is reading this again. It takes {SCORE_WAIT}.</p>
               ) : (
-                <button type="button" className="link" disabled={busy} onClick={() => onPost(job.id, job.jobDescription ?? '')}>
+                <button type="button" className="link" disabled={busy} onClick={() => onPost(job.id, job.jobDescription ?? '', null)}>
                   Ask Scorer to read it again
                 </button>
               )
@@ -246,14 +312,20 @@ function JobCard({ job, busy, noRoom, actions, waiting, onPost }: {
         ) : (
           <span>{job.source}</span>
         )}
-        {postedLabel(job.daysSincePosted) && <span>{postedLabel(job.daysSincePosted)}</span>}
+        {postedLabel(job) && <span>{postedLabel(job)}</span>}
       </p>
 
       <div className="actions">
         {isNew(job) && <>{button('Approve', actions.approve, true)}{button('Skip', actions.skip)}</>}
         {job.status === 'locked_in' && job.anchorHold && button('Clear hold', actions.clearHold, true)}
         {job.status === 'locked_in' && !job.anchorHold && (
-          <>{button('Mark applied', actions.applied, true)}{button('Skip', actions.skip)}</>
+          <>
+            {!pack && !making && job.jobDescription?.trim() && (
+              <button type="button" className="btn" disabled={busy} onClick={() => tools.onMake(job.id)}>Make my application</button>
+            )}
+            {button('I applied', actions.applied, Boolean(pack))}
+            {button('Skip', actions.skip)}
+          </>
         )}
         {applied && (
           <>
@@ -282,6 +354,7 @@ function AddJob({ busy, onAdd, onDone }: {
 }) {
   const [site, setSite] = useState('');
   const [post, setPost] = useState(SAMPLE_POST);
+  const [age, setAge] = useState('');
   const tooShort = post.trim().length < MIN_POST;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -295,6 +368,7 @@ function AddJob({ busy, onAdd, onDone }: {
       source: site === 'Others' ? text('otherSite') : site,
       jobUrl: text('url'),
       jobDescription: post.trim(),
+      postAge: ageOf(age),
     });
     if (saved) onDone();
   }
@@ -307,6 +381,8 @@ function AddJob({ busy, onAdd, onDone }: {
         <textarea name="post" rows={6} required value={post} onPaste={pasteWithLines} onChange={(e) => setPost(e.target.value)} />
         {post.trim() !== '' && tooShort && <span className="fine">Paste the whole post, so Scorer has enough to read.</span>}
       </label>
+      <div className="wide actions"><PasteButton onText={setPost} /></div>
+      <PostAge value={age} onChange={setAge} />
       <label>
         Where did you find it?
         <select name="source" required value={site} onChange={(e) => setSite(e.target.value)}>
@@ -325,15 +401,16 @@ function AddJob({ busy, onAdd, onDone }: {
   );
 }
 
-export function JobsScreen({ jobs: allJobs, busy, boardFull, waitingFull, actions, waiting, onAdd, onPost }: {
+export function JobsScreen({ jobs: allJobs, busy, boardFull, waitingFull, actions, waiting, tools, onAdd, onPost }: {
   jobs: TargetItem[];
   busy: boolean;
   boardFull: boolean;
   waitingFull: boolean;
   actions: JobActions;
   waiting: string[];
+  tools: PackTools;
   onAdd: (input: NewJobInput) => Promise<boolean>;
-  onPost: (id: string, post: string) => void;
+  onPost: (id: string, post: string, age: number | null) => void;
 }) {
   const [tab, setTab] = useState<Tab>('new');
   const [adding, setAdding] = useState(false);
@@ -382,11 +459,13 @@ export function JobsScreen({ jobs: allJobs, busy, boardFull, waitingFull, action
         <JobCard
           key={job.id}
           job={job}
+          allJobs={allJobs}
+          tools={tools}
           busy={busy}
           noRoom={lacksPost(job) ? waitingFull : boardFull}
           actions={actions}
           waiting={waiting.includes(job.id)}
-          onPost={(id, post) => { if (tab === 'waiting') setSent(job.company); onPost(id, post); }}
+          onPost={(id, post, age) => { if (tab === 'waiting') setSent(job.company); onPost(id, post, age); }}
         />
       ))}
       {lists[tab].length === 0 && <p className="empty">{site ? `No jobs from ${site === 'Others' ? 'other sites' : site} here.` : tab === 'new' && lists.waiting.length > 0 ? 'Nothing to check yet. Some jobs need their post first.' : 'Nothing here yet.'}</p>}

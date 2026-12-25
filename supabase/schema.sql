@@ -234,3 +234,46 @@ create policy "player_progress_delete_own"
   on public.player_progress for delete
   to authenticated
   using ((select auth.uid()) = user_id);
+
+-- Application page (v2): the tailored resume and message for a job, plus your contact line
+alter table public.targets add column posted_confirmed boolean not null default false;
+
+alter table public.agent_requests drop constraint agent_requests_request_type_check;
+alter table public.agent_requests add constraint agent_requests_request_type_check check (
+  request_type in ('scout_now', 'lock_in', 'dodge', 'release_anchor_halt', 'score_target', 'make_pack')
+);
+
+create table public.application_packs (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  target_id bigint not null references public.targets(id) on delete cascade,
+  resume jsonb not null,
+  file_name text not null,
+  subject text not null default '',
+  message text not null default '',
+  answers jsonb not null default '[]'::jsonb,
+  missing jsonb not null default '[]'::jsonb,
+  model text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, target_id)
+);
+create index application_packs_target_id_idx on public.application_packs (target_id);
+create trigger application_packs_set_updated_at
+  before update on public.application_packs
+  for each row execute function public.set_updated_at();
+
+-- Only the app reads this. n8n and the AI never need it.
+create table public.resume_contact (
+  user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  contact_line text not null check (char_length(contact_line) between 5 and 160)
+);
+
+revoke all on public.application_packs, public.resume_contact from anon;
+grant select, insert, update, delete on public.application_packs, public.resume_contact to authenticated;
+alter table public.application_packs enable row level security;
+alter table public.resume_contact enable row level security;
+create policy "application_packs_own" on public.application_packs for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "resume_contact_own" on public.resume_contact for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);

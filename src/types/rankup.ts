@@ -66,6 +66,8 @@ export interface TargetItem {
   jobDescription?: string | null;
   postedAt?: string | null;
   daysSincePosted?: number | null;
+  /** True when you told Rankup how old the post is. Until then the date is only when the alert email arrived. */
+  postedConfirmed?: boolean;
   matchRating: number | null;
   status: TargetStatus;
   spottedAt: string;
@@ -79,7 +81,7 @@ export interface TargetItem {
 
 export interface AgentRequestItem {
   id: number;
-  requestType: 'scout_now' | 'lock_in' | 'dodge' | 'release_anchor_halt' | 'score_target';
+  requestType: 'scout_now' | 'lock_in' | 'dodge' | 'release_anchor_halt' | 'score_target' | 'make_pack';
   targetId: number | null;
   status: 'pending' | 'processing' | 'done' | 'failed';
   errorMessage: string | null;
@@ -129,6 +131,8 @@ export interface NewJobInput {
   source: string;
   jobUrl: string;
   jobDescription: string;
+  /** About how many days old the post is, when you know. */
+  postAge: number | null;
 }
 
 /** Everything a button on a job can do. */

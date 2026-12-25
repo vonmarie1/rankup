@@ -3,6 +3,8 @@ export const IS_DEMO = import.meta.env.MODE === 'demo';
 
 export const SCORE_WAIT = IS_DEMO ? 'a few seconds' : 'about 2 minutes';
 
+export const MAKE_WAIT = IS_DEMO ? 'a few seconds' : '2 to 4 minutes';
+
 /** Fills in the post boxes in the demo, so visitors have something to score. */
 export const SAMPLE_POST = IS_DEMO
   ? `We are a small travel agency looking for an AI automation builder.

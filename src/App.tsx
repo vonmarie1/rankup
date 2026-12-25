@@ -10,6 +10,8 @@ import {
   loadWorkspaceData,
   pollAgentRequests,
   queueAgentRequest,
+  saveContactLine,
+  savePack,
   savePlayerProgress,
   updateTargetRow,
   type WorkspacePayload,
@@ -19,6 +21,7 @@ import { InboxScreen } from './screens/InboxScreen';
 import { JobsScreen } from './screens/JobsScreen';
 import { TeamScreen } from './screens/TeamScreen';
 import { WeekScreen } from './screens/WeekScreen';
+import type { ApplicationPack } from './types/pack';
 import type {
   AgentRequestItem,
   JobActions,
@@ -27,7 +30,7 @@ import type {
   PlayerProgress,
   TargetItem,
 } from './types/rankup';
-import { IS_DEMO, SCORE_WAIT } from './utils/demo';
+import { IS_DEMO, MAKE_WAIT, SCORE_WAIT } from './utils/demo';
 import { GOOD_SCORE, MAX_NEW_JOBS, MAX_WAITING_JOBS, isNew, jobKey, jobName, lacksPost, needsAction, plain, scorerProblem, statusLabel } from './utils/jobs';
 
 const PLACES: Array<[PlaceId, string]> = [
@@ -96,9 +99,13 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
         const results = await loadRequestResults(userId, before.filter((id) => !openRequests.current.includes(id)));
         const failed = results.filter((req) => req.status === 'failed');
         const finderFailed = failed.find((req) => req.requestType === 'scout_now');
+        const tailorFailed = failed.find((req) => req.requestType === 'make_pack');
         const scorerFailed = failed.filter((req) => req.requestType === 'score_target');
         if (finderFailed) {
           setError(`Finder had a problem: ${plain(finderFailed.errorMessage || 'no reason was saved.')}`);
+        } else if (tailorFailed) {
+          const job = fresh.targets.find((t) => t.dbId === tailorFailed.targetId);
+          setError(`Tailor couldn't make the application for ${job ? jobName(job) : 'a job'}. ${scorerProblem(tailorFailed.errorMessage)}`);
         } else if (scorerFailed.length > 0) {
           const job = fresh.targets.find((t) => t.dbId === scorerFailed[0].targetId);
           const who = scorerFailed.length > 1 ? `${scorerFailed.length} jobs` : job ? jobName(job) : 'a job';
@@ -124,6 +131,8 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
   const scout = data?.latestScoutRequest ?? null;
   const finderBusy = isOpen(scout);
   const beingScored = (data?.pendingRequests ?? []).flatMap((req) => (req.requestType === 'score_target' && req.targetId ? [String(req.targetId)] : []));
+
+  const beingMade = (data?.pendingRequests ?? []).flatMap((req) => (req.requestType === 'make_pack' && req.targetId ? [String(req.targetId)] : []));
 
   const replaceJob = (job: TargetItem) =>
     setData((prev) => prev && { ...prev, targets: prev.targets.map((t) => (t.id === job.id ? job : t)) });
@@ -222,14 +231,55 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
     setData((prev) => prev && { ...prev, pendingRequests: [req, ...prev.pendingRequests] });
   }
 
+  async function makePack(id: string) {
+    const job = jobs.find((t) => t.id === id);
+    if (!job || beingMade.includes(id)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const req = await queueAgentRequest({ requestType: 'make_pack', targetId: job.dbId, payload: { company: job.company, role: job.role } });
+      openRequests.current = [req.id, ...openRequests.current];
+      setData((prev) => prev && { ...prev, pendingRequests: [req, ...prev.pendingRequests] });
+      setNote(`Tailor will have ${jobName(job)} ready in ${MAKE_WAIT}.`);
+    } catch (err) {
+      setError(`Couldn't ask Tailor: ${errorText(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keepPack(pack: ApplicationPack) {
+    setData((prev) => prev && { ...prev, packs: prev.packs.map((p) => (p.targetId === pack.targetId ? pack : p)) });
+    try {
+      await savePack(userId, pack);
+    } catch (err) {
+      setError(`Your edit wasn't saved: ${errorText(err)}`);
+    }
+  }
+
+  async function keepContact(contactLine: string) {
+    setBusy(true);
+    try {
+      await saveContactLine(userId, contactLine);
+      setData((prev) => prev && { ...prev, contactLine });
+    } catch (err) {
+      setError(`Couldn't save your contact line: ${errorText(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** Save the post you pasted, then ask Scorer to read it. */
-  async function savePost(id: string, post: string): Promise<boolean> {
+  async function savePost(id: string, post: string, age: number | null): Promise<boolean> {
     const job = jobs.find((t) => t.id === id);
     if (!job) return false;
     setBusy(true);
     setError(null);
     try {
-      const saved = await updateTargetRow(job.dbId, userId, { job_description: post });
+      const saved = await updateTargetRow(job.dbId, userId, {
+        job_description: post,
+        ...(age === null ? {} : { posted_at: new Date(Date.now() - age * 86400000).toISOString(), posted_confirmed: true }),
+      });
       replaceJob(saved);
       await askForScore(saved);
       setNote(`Scorer will read ${jobName(job)} in ${SCORE_WAIT}.`);
@@ -248,7 +298,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
     const same = input.company && jobs.find((t) => jobKey(t.company, t.role, '') === jobKey(input.company, input.role, ''));
     if (same) {
       // Finder already has it from an alert email, so this is the post it was waiting for.
-      if (isNew(same) && lacksPost(same)) return savePost(same.id, input.jobDescription);
+      if (isNew(same) && lacksPost(same)) return savePost(same.id, input.jobDescription, input.postAge);
       setError(`${same.company} is already in Rankup with that job title. It's marked ${statusLabel(same)}.`);
       return false;
     }
@@ -366,7 +416,7 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
       {place && data && (
         <Panel key={place} title={PLACES.find(([id]) => id === place)![1]} onClose={() => setPlace(null)}>
           {alert}
-          {place === 'jobs' && <JobsScreen jobs={jobs} busy={busy} boardFull={boardFull} waitingFull={waitingFull} actions={actions} waiting={beingScored} onAdd={addJob} onPost={(id, post) => void savePost(id, post)} />}
+          {place === 'jobs' && <JobsScreen jobs={jobs} busy={busy} boardFull={boardFull} waitingFull={waitingFull} actions={actions} waiting={beingScored} onAdd={addJob} onPost={(id, post, age) => void savePost(id, post, age)} tools={{ packs: data.packs, making: beingMade, contact: data.contactLine, onMake: (id) => void makePack(id), onContact: (line) => void keepContact(line), onSave: (pack) => void keepPack(pack) }} />}
           {place === 'inbox' && <InboxScreen jobs={inbox} busy={busy} actions={actions} />}
           {place === 'week' && (
             <WeekScreen progress={data.progress} jobs={jobs} inboxCount={inbox.length} busy={busy} onGoal={(g) => void changeGoal(g)} />

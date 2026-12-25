@@ -161,6 +161,20 @@ textarea { resize: vertical; }
 .paste-post label { width: 100%; font-weight: 400; }
 input:not([type='checkbox']), textarea, select { display: block; width: 100%; min-height: 44px; margin-top: 2px; padding: 8px 10px; background: #fff; color: var(--ink); border: 3px solid var(--wood); border-radius: 0; font: 16px 'Nunito Sans', sans-serif; }
 
+/* Application page */
+.pack { display: grid; gap: 14px; padding-bottom: 6px; }
+.pack-part { display: grid; gap: 8px; }
+.pack-part + .pack-part { padding-top: 12px; border-top: 2px solid #eee2c8; }
+.pack h4 { font: 700 18px var(--pixel); }
+.pack ul { padding-left: 20px; }
+.pack .actions { margin-top: 0; }
+.pack .btn, .pack-part > .btn { justify-self: start; }
+.resume-frame { box-sizing: content-box; overflow: hidden; background: #fff; border: 3px solid var(--wood); }
+.resume-frame iframe { display: block; border: 0; transform-origin: 0 0; }
+.copy-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.answer { display: grid; justify-items: start; gap: 6px; padding: 8px 0; }
+.check-note { padding: 4px 10px; background: #fff0b8; }
+
 /* Keep problems in view when you've scrolled down */
 .panel .error { position: sticky; top: 34px; z-index: 1; }
 .error .link { flex: none; }
