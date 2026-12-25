@@ -1,3 +1,4 @@
+import { tidyContact } from './utils/resume';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { AuthGate } from './components/AuthGate';
@@ -257,7 +258,8 @@ function Office({ session, onSignOut }: { session: Session; onSignOut: () => Pro
     }
   }
 
-  async function keepContact(contactLine: string) {
+  async function keepContact(typed: string) {
+    const contactLine = tidyContact(typed);
     setBusy(true);
     try {
       await saveContactLine(userId, contactLine);
