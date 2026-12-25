@@ -28,10 +28,9 @@ function ContactForm({ value, busy, onSave }: { value: string; busy: boolean; on
   const [line, setLine] = useState(value);
   return (
     <form className="pack-part" onSubmit={(e) => { e.preventDefault(); onSave(line.trim()); }}>
-      <label>
-        Contact line for your resume
-        <input value={line} onChange={(e) => setLine(e.target.value)} maxLength={160} placeholder="Philippines (GMT+8) | email | portfolio | GitHub" required />
-      </label>
+      <h4>Contact line for your resume</h4>
+      <p id="contact-help"><strong>Things you can add:</strong> location and time zone, phone number, email, portfolio, GitHub, LinkedIn</p>
+      <textarea className="contact-line" rows={3} value={line} onChange={(e) => setLine(e.target.value.replace(/\n/g, ' '))} maxLength={200} aria-label="Contact line for your resume" aria-describedby="contact-help" placeholder="Philippines (GMT+8) | +63 9XX XXX XXXX | you@email.com | yoursite.com | github.com/you" required />
       <p className="fine">Only this app uses it. It is never sent to the AI.</p>
       <button type="submit" className="btn" disabled={busy || line.trim().length < 5}>Save contact line</button>
     </form>
