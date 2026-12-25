@@ -29,14 +29,21 @@ Rankup is Vonmar's job-hunt pipeline shown as a small pixel-art office. This rep
 
 ## UI wording
 - Plain everyday English. **No game terms:** no XP, ranks, levels, armor, badges, squad, match or round.
-- The app says Finder and Scorer. The database and n8n still say `scout` and `sentinel`, and the old status names (`target_spotted`, `locked_in`, `match_played`...) stay in the database because n8n uses them. `src/utils/jobs.ts` turns them into plain words.
+- The app says Finder, Scorer and Tailor. The database and n8n still say `scout`, `sentinel` and `support`, and the old status names (`target_spotted`, `locked_in`, `match_played`...) stay in the database because n8n uses them. `src/utils/jobs.ts` turns them into plain words.
 - Old XP, armor and badge columns stay in `player_progress`, but the app no longer shows or changes them.
 - Any job from Himalayas or Jobicy must show a visible "via ..." link to that site, and **Open post** must use the `job_url` they gave.
 
 Scores of 70 or more are shown in green.
 
 ## Not in this repo / not in v1
-n8n workflows, AI prompts, auto-sending applications, CV tailoring.
+n8n workflows, AI prompts, the master resume and auto-sending applications.
+
+## Application page (v2)
+- **Make my application** adds a `make_pack` request. n8n saves the result in `application_packs`, and the app only shows it. The user always submits it himself.
+- The resume must fit one page. `src/utils/resume.ts` measures the real page, and Save as PDF stays off when it doesn't fit.
+- No `flex` or `position` in the resume's CSS. Both can change the order in which a PDF reader or an applicant tracking system reads the text.
+- The contact line lives in `resume_contact`. Never send it to n8n or an AI model.
+- Never put a real resume, contact details or real applications in this repo.
 
 ## Public demo
 `npm run build:demo` builds the same app with made-up jobs from `src/demo/`. It has no login and no database, and it must always say the data is made up. Never put real companies, real job posts or Vonmar's profile in it.
