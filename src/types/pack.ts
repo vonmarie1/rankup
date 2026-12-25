@@ -15,13 +15,16 @@ export interface ResumeDoc {
   education: { degree: string; school: string; award: string };
 }
 
-/** ready = built from approved lines. check = AI wrote part of it. todo = you have to do it yourself. */
+/** ready = built from approved lines. check = read it before you send it. todo = you have to do it yourself. */
 export type AnswerKind = 'ready' | 'check' | 'todo';
 
 export interface PackAnswer {
   ask: string;
   answer: string;
   kind: AnswerKind;
+  /** True when this answer is already part of the message. */
+  inMessage?: boolean;
+  byAi?: boolean;
 }
 
 export interface ApplicationPack {

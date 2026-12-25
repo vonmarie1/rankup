@@ -221,3 +221,5 @@ input:not([type='checkbox']), textarea, select { display: block; width: 100%; mi
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.kept-lines { white-space: pre-line; }

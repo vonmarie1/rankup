@@ -235,6 +235,15 @@ create policy "player_progress_delete_own"
   to authenticated
   using ((select auth.uid()) = user_id);
 
+-- Columns added to the live database during v1, recorded here so a new setup matches it
+alter table public.targets add column if not exists job_description text;
+alter table public.targets add column if not exists posted_at timestamptz;
+alter table public.targets add column if not exists dedupe_key text;
+alter table public.targets add column if not exists sentinel_detail jsonb;
+alter table public.targets alter column match_rating drop not null;
+alter table public.targets alter column match_rating drop default;
+create unique index if not exists targets_user_dedupe_key_idx on public.targets (user_id, dedupe_key);
+
 -- Application page (v2): the tailored resume and message for a job, plus your contact line
 alter table public.targets add column posted_confirmed boolean not null default false;
 
@@ -266,7 +275,7 @@ create trigger application_packs_set_updated_at
 -- Only the app reads this. n8n and the AI never need it.
 create table public.resume_contact (
   user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
-  contact_line text not null check (char_length(contact_line) between 5 and 160)
+  contact_line text not null check (char_length(contact_line) between 5 and 200)
 );
 
 revoke all on public.application_packs, public.resume_contact from anon;

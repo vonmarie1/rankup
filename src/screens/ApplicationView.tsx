@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AnswerKind, ApplicationPack } from '../types/pack';
+import type { ApplicationPack } from '../types/pack';
 import type { TargetItem } from '../types/rankup';
 import { siteGroup } from '../utils/jobs';
 import { fitsOnePage, printResume, resumeHtml } from '../utils/resume';
 
-const KIND: Record<AnswerKind, string> = { ready: '', check: 'AI wrote part of this. Check it before you send it.', todo: 'You need to do this one.' };
 const LINK_SPOT = '[resume link]';
 const APPLY_POINTS = 20;
 // A letter page on screen, in pixels.
@@ -72,6 +71,7 @@ export function ApplicationView({ job, pack, contact, busy, onContact, onSave }:
 
   const save = () => onSave({ ...pack, message, answers });
   const needsLink = message.includes(LINK_SPOT);
+  const blanks = [...new Set(message.match(/\[your [^\]]+\]/g) ?? [])];
   const finalMessage = link.trim() ? message.split(LINK_SPOT).join(link.trim()) : message;
 
   if (!contact || editContact) {
@@ -110,8 +110,9 @@ export function ApplicationView({ job, pack, contact, busy, onContact, onSave }:
             <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Upload the PDF to Google Drive, share it as view only, and paste the link" />
           </label>
         )}
+        {blanks.length > 0 && <p className="check-note">Fill in {blanks.join(' and ')} in the message first.</p>}
         <div className="actions">
-          {needsLink && !link.trim() ? <button type="button" className="btn btn-alt" disabled>Add the resume link first</button> : <CopyButton text={finalMessage} label="Copy message" />}
+          {blanks.length > 0 ? <button type="button" className="btn btn-alt" disabled>Fill in the blanks first</button> : needsLink && !link.trim() ? <button type="button" className="btn btn-alt" disabled>Add the resume link first</button> : <CopyButton text={finalMessage} label="Copy message" />}
         </div>
       </section>
 
@@ -121,8 +122,9 @@ export function ApplicationView({ job, pack, contact, busy, onContact, onSave }:
           {answers.map((item, i) => (
             <div key={item.ask} className="answer">
               <p><b>{item.ask}</b></p>
-              {KIND[item.kind] && <p className={item.kind === 'check' ? 'check-note' : 'fine'}>{KIND[item.kind]}</p>}
-              {item.kind === 'todo' ? <p>{item.answer}</p> : (
+              {item.kind === 'check' && <p className="check-note">{item.byAi ? 'AI wrote this. Check it before you send it.' : 'Check this before you send it.'}</p>}
+              {item.kind === 'todo' && <p className="fine">You need to do this one.</p>}
+              {item.kind === 'todo' ? <p className="kept-lines">{item.answer}</p> : item.inMessage ? <p className="fine">Already in your message above.</p> : (
                 <>
                   <textarea aria-label={`Answer to: ${item.ask}`} rows={3} value={item.answer} onChange={(e) => setAnswers(answers.map((a, n) => (n === i ? { ...a, answer: e.target.value } : a)))} onBlur={save} />
                   <CopyButton text={item.answer} />

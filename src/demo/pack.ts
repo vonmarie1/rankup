@@ -13,7 +13,7 @@ export function samplePack(job: TargetItem): ApplicationPack {
     message: `Hi ${job.company === NO_COMPANY ? 'there' : `${job.company} team`},\n\nI'm applying for the ${job.role} role.\n\nI built a lead workflow in n8n that saves each form lead to a CRM, alerts the team and sends a personal reply. If the CRM fails, the emails still go out and the alert says the lead was not saved.\n\nI'm available full-time, night shift.\n\n${board ? 'My resume: [resume link]' : 'My resume is attached.'} I'd be happy to walk you through any of my builds.\n\nAlex Sample`,
     answers: [
       { ask: 'Your rate and availability', answer: '$6 an hour. Available full-time, night shift.', kind: 'ready' },
-      { ask: 'How would you approach our first workflow?', answer: 'I would start by writing down each step your team does by hand today, then automate the most repeated one first and test it with sample data before it touches real customers.', kind: 'check' },
+      { ask: 'How would you approach our first workflow?', answer: 'I would start by writing down each step your team does by hand today, then automate the most repeated one first and test it with sample data before it touches real customers.', kind: 'check', byAi: true },
       ...steps.map((ask) => ({ ask, answer: 'The post asks for this, so do it before you send your application.', kind: 'todo' as const })),
     ],
     missing: ['Airtable'],
