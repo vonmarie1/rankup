@@ -25,6 +25,8 @@ export interface PackAnswer {
   /** True when this answer is already part of the message. */
   inMessage?: boolean;
   byAi?: boolean;
+  /** Something only you should know, such as a tool you haven't used. Never part of the message. */
+  note?: string;
 }
 
 export interface ApplicationPack {

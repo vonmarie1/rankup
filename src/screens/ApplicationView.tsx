@@ -123,6 +123,7 @@ export function ApplicationView({ job, pack, contact, busy, onContact, onSave }:
             <div key={item.ask} className="answer">
               <p><b>{item.ask}</b></p>
               {item.kind === 'check' && <p className="check-note">{item.byAi ? 'AI wrote this. Check it before you send it.' : 'Check this before you send it.'}</p>}
+              {item.note && <p className="warning"><strong>Only you see this:</strong> {item.note}</p>}
               {item.kind === 'todo' && <p className="fine">You need to do this one.</p>}
               {item.kind === 'todo' ? <p className="kept-lines">{item.answer}</p> : item.inMessage ? <p className="fine">Already in your message above.</p> : (
                 <>
