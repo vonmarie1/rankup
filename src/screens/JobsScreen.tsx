@@ -424,6 +424,24 @@ export function JobsScreen({ jobs: allJobs, busy, boardFull, waitingFull, action
     active: jobs.filter((job) => !isNew(job) && !isFinished(job)),
     finished: jobs.filter(isFinished),
   };
+  // One section per site. In New, the site with the best score comes first, so the top job stays on top.
+  const sections = SITE_GROUPS
+    .map((name): [string, TargetItem[]] => [name, lists[tab].filter((job) => siteGroup(job) === name)])
+    .filter(([, items]) => items.length > 0);
+  if (tab === 'new') sections.sort(([, a], [, b]) => (b[0].matchRating ?? -1) - (a[0].matchRating ?? -1));
+  const card = (job: TargetItem) => (
+    <JobCard
+      key={job.id}
+      job={job}
+      allJobs={allJobs}
+      tools={tools}
+      busy={busy}
+      noRoom={lacksPost(job) ? waitingFull : boardFull}
+      actions={actions}
+      waiting={waiting.includes(job.id)}
+      onPost={(id, post, age) => { if (tab === 'waiting') setSent(job.company); onPost(id, post, age); }}
+    />
+  );
   const tabs: Array<[Tab, string]> = [['new', 'New'], ['waiting', 'Needs the post'], ['active', 'In progress'], ['finished', 'Finished']];
 
   return (
@@ -455,18 +473,11 @@ export function JobsScreen({ jobs: allJobs, busy, boardFull, waitingFull, action
         </p>
       )}
       {tab === 'waiting' && sent && <p className="soft full-note" role="status">{sent} moved to New. Scorer will read it in {SCORE_WAIT}.</p>}
-      {lists[tab].map((job) => (
-        <JobCard
-          key={job.id}
-          job={job}
-          allJobs={allJobs}
-          tools={tools}
-          busy={busy}
-          noRoom={lacksPost(job) ? waitingFull : boardFull}
-          actions={actions}
-          waiting={waiting.includes(job.id)}
-          onPost={(id, post, age) => { if (tab === 'waiting') setSent(job.company); onPost(id, post, age); }}
-        />
+      {site ? lists[tab].map(card) : sections.map(([name, items]) => (
+        <details key={`${tab}-${name}`} className="site-section" open>
+          <summary>{name === 'Others' ? 'Other sites' : name} <span>{items.length}</span></summary>
+          {items.map(card)}
+        </details>
       ))}
       {lists[tab].length === 0 && <p className="empty">{site ? `No jobs from ${site === 'Others' ? 'other sites' : site} here.` : tab === 'new' && lists.waiting.length > 0 ? 'Nothing to check yet. Some jobs need their post first.' : 'Nothing here yet.'}</p>}
     </>

@@ -135,6 +135,9 @@ summary { padding: 8px 0; color: #1f56a3; font-weight: 600; cursor: pointer; }
 .tabs button { min-height: 44px; padding: 4px 10px; background: none; border: 0; border-bottom: 4px solid transparent; font-size: 17px; }
 .tabs [aria-pressed='true'] { border-color: var(--blue); }
 .full-note { margin-bottom: 12px; }
+.site-section { margin-bottom: 14px; }
+.site-section > summary { margin-bottom: 8px; color: var(--ink); border-bottom: 3px solid var(--wood); font: 700 20px var(--pixel); }
+.site-section > summary span { color: var(--soft); }
 .job-head { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; }
 .score { height: 46px; background: #eadfc6; font: 700 25px/46px var(--pixel); text-align: center; }
 .score-good { background: #bfe0b4; }
